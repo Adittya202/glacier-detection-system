@@ -2,270 +2,32 @@
 
 import React, { useState, useMemo } from "react";
 import Link from "next/link";
-
-interface GlacierRecord {
-  id: string;
-  name: string;
-  code: string;
-  sector: "Main Siachen Trunk" | "Saltoro Flank" | "Teram Shehr" | "Nubra Basin" | "Shyok Confluence";
-  areaKm2: number;
-  lengthKm: number;
-  volumeKm3: number;
-  elevationM: number;
-  velocityCmDay: number;
-  riskLevel: "High Advisory" | "Moderate Risk" | "Nominal";
-  trend: "Surging" | "Accelerating" | "Stable" | "Retreating";
-  moraineStability: number; // 0 - 100%
-  description: string;
-  lastObservation: string;
-}
-
-const GLACIERS_DATA: GlacierRecord[] = [
-  {
-    id: "siachen_main",
-    name: "Siachen Glacier (Central Trunk)",
-    code: "GL-SIACHEN-01",
-    sector: "Main Siachen Trunk",
-    areaKm2: 712,
-    lengthKm: 76,
-    volumeKm3: 340,
-    elevationM: 5420,
-    velocityCmDay: 28,
-    riskLevel: "Moderate Risk",
-    trend: "Accelerating",
-    moraineStability: 74,
-    description: "Central 76km glacier trunk connecting Indira Col to Nubra terminal snout with active transverse crevasse dilation.",
-    lastObservation: "28m ago (Sentinel-1B)",
-  },
-  {
-    id: "teram_shehr",
-    name: "Teram Shehr Subglacial Basin",
-    code: "GL-SIACHEN-04",
-    sector: "Teram Shehr",
-    areaKm2: 185,
-    lengthKm: 28,
-    volumeKm3: 84,
-    elevationM: 4780,
-    velocityCmDay: 42,
-    riskLevel: "High Advisory",
-    trend: "Surging",
-    moraineStability: 48,
-    description: "Major eastern tributary displaying rapid subglacial melt reservoir expansion and marginal moraine dam factor.",
-    lastObservation: "14m ago (Landsat-9)",
-  },
-  {
-    id: "saltoro_serac",
-    name: "Saltoro Hanging Wall Serac",
-    code: "GL-SALTORO-09",
-    sector: "Saltoro Flank",
-    areaKm2: 94,
-    lengthKm: 16,
-    volumeKm3: 28,
-    elevationM: 6120,
-    velocityCmDay: 14,
-    riskLevel: "High Advisory",
-    trend: "Accelerating",
-    moraineStability: 42,
-    description: "Steep hanging ice cleavage wall with 420,000 m³ mass detachment risk monitored by InSAR interferometry.",
-    lastObservation: "48m ago (ESA SAR)",
-  },
-  {
-    id: "bilafond_la",
-    name: "Bilafond La Glacier",
-    code: "GL-SALTORO-04",
-    sector: "Saltoro Flank",
-    areaKm2: 62,
-    lengthKm: 12,
-    volumeKm3: 19,
-    elevationM: 5540,
-    velocityCmDay: 6,
-    riskLevel: "Moderate Risk",
-    trend: "Stable",
-    moraineStability: 82,
-    description: "Cold-ice alpine saddle glacier flanking the southwestern ridge with intact permafrost core.",
-    lastObservation: "1h 12m ago (Sentinel-2)",
-  },
-  {
-    id: "lolofond",
-    name: "Lolofond Tributary Glacier",
-    code: "GL-SIACHEN-02",
-    sector: "Main Siachen Trunk",
-    areaKm2: 54,
-    lengthKm: 11,
-    volumeKm3: 14,
-    elevationM: 5280,
-    velocityCmDay: 8,
-    riskLevel: "Nominal",
-    trend: "Stable",
-    moraineStability: 88,
-    description: "Western tributary entering the middle Siachen trunk with stable supraglacial moraine cover.",
-    lastObservation: "2h ago (Landsat-9)",
-  },
-  {
-    id: "chong_kumdan",
-    name: "Chong Kumdan Glacier",
-    code: "GL-SHYOK-07",
-    sector: "Shyok Confluence",
-    areaKm2: 142,
-    lengthKm: 24,
-    volumeKm3: 52,
-    elevationM: 4920,
-    velocityCmDay: 32,
-    riskLevel: "Moderate Risk",
-    trend: "Surging",
-    moraineStability: 64,
-    description: "Known Karakoram surge-type glacier periodically advancing into the Upper Shyok River channel.",
-    lastObservation: "3h ago (Sentinel-1B)",
-  },
-  {
-    id: "rimo_system",
-    name: "Rimo Glacier System (North & Central)",
-    code: "GL-SHYOK-01",
-    sector: "Shyok Confluence",
-    areaKm2: 286,
-    lengthKm: 44,
-    volumeKm3: 118,
-    elevationM: 5680,
-    velocityCmDay: 12,
-    riskLevel: "Moderate Risk",
-    trend: "Stable",
-    moraineStability: 78,
-    description: "Vast ice field system draining eastward toward the Upper Shyok headwaters, cold-ice basal regime.",
-    lastObservation: "3h 45m ago (ICESat-2)",
-  },
-  {
-    id: "singhi",
-    name: "Singhi Glacier",
-    code: "GL-TERAM-05",
-    sector: "Teram Shehr",
-    areaKm2: 78,
-    lengthKm: 15,
-    volumeKm3: 22,
-    elevationM: 5340,
-    velocityCmDay: 10,
-    riskLevel: "Nominal",
-    trend: "Stable",
-    moraineStability: 86,
-    description: "High-altitude basin north of Teram Shehr providing continuous cold firn accumulation.",
-    lastObservation: "4h ago (Sentinel-2)",
-  },
-  {
-    id: "karakoram_pass",
-    name: "Karakoram Pass Glacial Massif",
-    code: "GL-TERAM-08",
-    sector: "Teram Shehr",
-    areaKm2: 46,
-    lengthKm: 9,
-    volumeKm3: 11,
-    elevationM: 5570,
-    velocityCmDay: 4,
-    riskLevel: "Nominal",
-    trend: "Stable",
-    moraineStability: 91,
-    description: "High divide permafrost snowfields with low mass turnover and minimal melting.",
-    lastObservation: "5h ago (Landsat-9)",
-  },
-  {
-    id: "gyong_la",
-    name: "Gyong La Tongue",
-    code: "GL-SALTORO-03",
-    sector: "Saltoro Flank",
-    areaKm2: 38,
-    lengthKm: 8,
-    volumeKm3: 9,
-    elevationM: 5680,
-    velocityCmDay: 7,
-    riskLevel: "Moderate Risk",
-    trend: "Retreating",
-    moraineStability: 71,
-    description: "Southern Saltoro tongue exhibiting slow terminus thinning and supraglacial lakelet coalescence.",
-    lastObservation: "5h 30m ago (Sentinel-1B)",
-  },
-  {
-    id: "warshi_basin",
-    name: "Warshi Meltwater Basin",
-    code: "GL-NUBRA-06",
-    sector: "Nubra Basin",
-    areaKm2: 22,
-    lengthKm: 6,
-    volumeKm3: 4,
-    elevationM: 3840,
-    velocityCmDay: 16,
-    riskLevel: "Moderate Risk",
-    trend: "Accelerating",
-    moraineStability: 67,
-    description: "Transition zone between glacial snout and upper Nubra riverbed with extensive gravel terraces.",
-    lastObservation: "6h ago (Hydrology Gauge)",
-  },
-  {
-    id: "panamik_basin",
-    name: "Panamik Fluvial Outflow Zone",
-    code: "GL-NUBRA-02",
-    sector: "Nubra Basin",
-    areaKm2: 18,
-    lengthKm: 5,
-    volumeKm3: 2,
-    elevationM: 3210,
-    velocityCmDay: 2,
-    riskLevel: "Nominal",
-    trend: "Stable",
-    moraineStability: 94,
-    description: "Low-gradient alluvial valley section with geothermal springs and river discharge monitoring arrays.",
-    lastObservation: "6h 15m ago (Hydrology Gauge)",
-  },
-  {
-    id: "indira_col",
-    name: "Indira Col Accumulation Névé",
-    code: "GL-SIACHEN-00",
-    sector: "Main Siachen Trunk",
-    areaKm2: 96,
-    lengthKm: 14,
-    volumeKm3: 45,
-    elevationM: 5753,
-    velocityCmDay: 3,
-    riskLevel: "Nominal",
-    trend: "Stable",
-    moraineStability: 96,
-    description: "Northernmost headwall source of Siachen Glacier, cold-firn accumulation zone above 5,700m.",
-    lastObservation: "7h ago (ICESat-2)",
-  },
-  {
-    id: "nubra_snout",
-    name: "Nubra Valley Terminal Snout",
-    code: "GL-SIACHEN-99",
-    sector: "Main Siachen Trunk",
-    areaKm2: 34,
-    lengthKm: 7,
-    volumeKm3: 8,
-    elevationM: 3620,
-    velocityCmDay: 18,
-    riskLevel: "Moderate Risk",
-    trend: "Retreating",
-    moraineStability: 62,
-    description: "Terminal ablation terminus discharging into the Nubra Riverbed with heavy debris mantle.",
-    lastObservation: "7h 45m ago (Sentinel-1B)",
-  },
-];
+import {
+  GLACIER_CATALOG,
+  RISK_TIER_DEFINITIONS,
+  type GlacierCatalogItem,
+  type RiskTier,
+} from "@/lib/gmews-data";
 
 export default function GlaciersExplorerWorkspace() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedSector, setSelectedSector] = useState<string>("All");
-  const [selectedRisk, setSelectedRisk] = useState<string>("All");
-  const [sortBy, setSortBy] = useState<keyof GlacierRecord>("areaKm2");
+  const [selectedRisk, setSelectedRisk] = useState<"All" | RiskTier>("All");
+  const [sortBy, setSortBy] = useState<keyof GlacierCatalogItem>("areaKm2");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
   const [viewMode, setViewMode] = useState<"grid" | "table">("grid");
-  const [activeGlacier, setActiveGlacier] = useState<GlacierRecord | null>(GLACIERS_DATA[0]);
+  const [activeGlacier, setActiveGlacier] = useState<GlacierCatalogItem | null>(GLACIER_CATALOG[0]);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   // Filtered and Sorted Records
   const filteredGlaciers = useMemo(() => {
-    return GLACIERS_DATA.filter((g) => {
+    return GLACIER_CATALOG.filter((g) => {
       const matchesSearch =
         g.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         g.code.toLowerCase().includes(searchQuery.toLowerCase()) ||
         g.sector.toLowerCase().includes(searchQuery.toLowerCase());
       const matchesSector = selectedSector === "All" || g.sector === selectedSector;
-      const matchesRisk = selectedRisk === "All" || g.riskLevel === selectedRisk;
+      const matchesRisk = selectedRisk === "All" || g.riskTier === selectedRisk;
       return matchesSearch && matchesSector && matchesRisk;
     }).sort((a, b) => {
       const valA = a[sortBy];
@@ -279,7 +41,7 @@ export default function GlaciersExplorerWorkspace() {
     });
   }, [searchQuery, selectedSector, selectedRisk, sortBy, sortOrder]);
 
-  const handleSort = (field: keyof GlacierRecord) => {
+  const handleSort = (field: keyof GlacierCatalogItem) => {
     if (sortBy === field) {
       setSortOrder(sortOrder === "desc" ? "asc" : "desc");
     } else {
@@ -288,7 +50,7 @@ export default function GlaciersExplorerWorkspace() {
     }
   };
 
-  const openGlacierDrawer = (glacier: GlacierRecord) => {
+  const openGlacierDrawer = (glacier: GlacierCatalogItem) => {
     setActiveGlacier(glacier);
     setDrawerOpen(true);
   };
@@ -304,7 +66,7 @@ export default function GlaciersExplorerWorkspace() {
               Glaciers &amp; Subglacial Basins Catalog
             </h1>
             <span className="px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700/60 text-[10px] font-mono text-slate-300">
-              {filteredGlaciers.length} of {GLACIERS_DATA.length} Assets
+              {filteredGlaciers.length} of {GLACIER_CATALOG.length} Assets
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-0.5">
@@ -356,7 +118,15 @@ export default function GlaciersExplorerWorkspace() {
         {/* Sector Filter Chips */}
         <div className="flex items-center gap-1.5 overflow-x-auto py-0.5">
           <span className="text-[11px] text-slate-500 uppercase font-mono mr-1">Sector:</span>
-          {["All", "Main Siachen Trunk", "Saltoro Flank", "Teram Shehr", "Nubra Basin", "Shyok Confluence"].map(
+          {[
+            "All",
+            "Main Siachen Trunk",
+            "Saltoro Flank",
+            "Teram Shehr",
+            "Nubra Basin",
+            "Shyok Confluence",
+            "Himalayan Reference",
+          ].map(
             (sector) => (
               <button
                 key={sector}
@@ -373,20 +143,18 @@ export default function GlaciersExplorerWorkspace() {
           )}
         </div>
 
-        {/* Risk Filter Chips */}
+        {/* Risk Filter Chips (Unified 4-Tier: Normal / Watch / Warning / Critical) */}
         <div className="flex items-center gap-1.5">
           <span className="text-[11px] text-slate-500 uppercase font-mono mr-1">Risk:</span>
-          {["All", "High Advisory", "Moderate Risk", "Nominal"].map((risk) => (
+          {(["All", "Critical", "Warning", "Watch", "Normal"] as const).map((risk) => (
             <button
               key={risk}
               onClick={() => setSelectedRisk(risk)}
               className={`px-2 py-0.5 rounded text-[11px] transition-all ${
                 selectedRisk === risk
-                  ? risk === "High Advisory"
-                    ? "bg-rose-500 text-white font-medium"
-                    : risk === "Moderate Risk"
-                    ? "bg-amber-500 text-white font-medium"
-                    : "bg-emerald-500 text-white font-medium"
+                  ? risk === "All"
+                    ? "bg-slate-700 text-white font-medium"
+                    : `${RISK_TIER_DEFINITIONS[risk].styles.badgeSolid} font-medium`
                   : "bg-slate-900/80 text-slate-400 hover:text-white hover:bg-slate-800"
               }`}
             >
@@ -426,15 +194,11 @@ export default function GlaciersExplorerWorkspace() {
                         </span>
                       </div>
                       <span
-                        className={`px-2 py-0.5 rounded-full text-[9px] font-semibold font-mono whitespace-nowrap ${
-                          g.riskLevel === "High Advisory"
-                            ? "bg-rose-500/20 text-rose-300 border border-rose-500/40"
-                            : g.riskLevel === "Moderate Risk"
-                            ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
-                            : "bg-emerald-500/10 text-emerald-400 border border-emerald-500/30"
+                        className={`px-2 py-0.5 rounded-full text-[9px] font-semibold font-mono whitespace-nowrap uppercase ${
+                          RISK_TIER_DEFINITIONS[g.riskTier].styles.badge
                         }`}
                       >
-                        {g.riskLevel}
+                        {g.riskTier}
                       </span>
                     </div>
 
@@ -535,15 +299,11 @@ export default function GlaciersExplorerWorkspace() {
                       <td className="p-3 font-mono text-slate-300">{g.elevationM} m</td>
                       <td className="p-3">
                         <span
-                          className={`px-2 py-0.5 rounded-full text-[9px] font-semibold font-mono ${
-                            g.riskLevel === "High Advisory"
-                              ? "bg-rose-500/20 text-rose-300"
-                              : g.riskLevel === "Moderate Risk"
-                              ? "bg-amber-500/20 text-amber-300"
-                              : "bg-emerald-500/20 text-emerald-400"
+                          className={`px-2 py-0.5 rounded-full text-[9px] font-semibold font-mono uppercase ${
+                            RISK_TIER_DEFINITIONS[g.riskTier].styles.badge
                           }`}
                         >
-                          {g.riskLevel}
+                          {g.riskTier}
                         </span>
                       </td>
                       <td className="p-3 text-right">

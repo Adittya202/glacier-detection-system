@@ -2,159 +2,14 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-
-interface GlacierSite {
-  id: string;
-  name: string;
-  code: string;
-  status: "critical" | "warning" | "advisory" | "nominal";
-  statusLabel: string;
-  coords: string;
-  elevation: string;
-  velocity: string;
-  volume: string;
-  volumeTrend: string;
-  displacement: string;
-  riskFactor: string;
-  description: string;
-  lastSync: string;
-  mapPos: { x: number; y: number };
-}
-
-const GLACIER_SITES: Record<string, GlacierSite> = {
-  teram_shehr: {
-    id: "teram_shehr",
-    name: "Teram Shehr Subglacial Basin",
-    code: "GL-SIACHEN-04",
-    status: "critical",
-    statusLabel: "CRITICAL RISK",
-    coords: "35.480° N, 77.180° E",
-    elevation: "4,780m ASL",
-    velocity: "+112% surge accel",
-    volume: "78.2M m³",
-    volumeTrend: "+42.0% vol",
-    displacement: "-2.8m (ICESat-2)",
-    riskFactor: "Stage 2 Dissemination",
-    description:
-      "Multiple moraine and subglacial dam integrity thresholds breached. Supraglacial spill basin reached historical volume peak.",
-    lastSync: "14m ago",
-    mapPos: { x: 530, y: 260 },
-  },
-  siachen_trunk: {
-    id: "siachen_trunk",
-    name: "Siachen Glacier (Central Trunk)",
-    code: "SM-01",
-    status: "warning",
-    statusLabel: "HIGH DILATION",
-    coords: "35.420° N, 77.100° E",
-    elevation: "5,364m ASL",
-    velocity: "0.28 m/day",
-    volume: "612 km² total ice",
-    volumeTrend: "+18 cm/yr drift",
-    displacement: "-3.2m elevation",
-    riskFactor: "Transverse shear zone",
-    description:
-      "Sentinel-1 DInSAR reveals accelerated crevasse widening and basal sliding across central 22km corridor.",
-    lastSync: "28m ago",
-    mapPos: { x: 340, y: 230 },
-  },
-  saltoro_ridge: {
-    id: "saltoro_ridge",
-    name: "Saltoro Hanging Wall Serac",
-    code: "SR-08",
-    status: "warning",
-    statusLabel: "HANGING DETACHMENT",
-    coords: "35.380° N, 76.980° E",
-    elevation: "6,120m ASL",
-    velocity: "+14 cm/month",
-    volume: "420,000 m³ mass",
-    volumeTrend: "Detachment creep",
-    displacement: "Factor 1.14 Marginal",
-    riskFactor: "Avalanche chute hazard",
-    description:
-      "Landsat-9 SWIR thermal anomaly indicates thermal shear fracturing along hanging ice cleavage plane above military transit track.",
-    lastSync: "48m ago",
-    mapPos: { x: 180, y: 210 },
-  },
-  nubra_snout: {
-    id: "nubra_snout",
-    name: "Nubra Valley Outflow Snout",
-    code: "NB-02",
-    status: "advisory",
-    statusLabel: "ACTIVE RUNOFF",
-    coords: "35.180° N, 77.220° E",
-    elevation: "3,620m ASL",
-    velocity: "142 m³/s Q_outflow",
-    volume: "Terminal moraine",
-    volumeTrend: "Sediment bulk 1.65x",
-    displacement: "+0.4m gauge rise",
-    riskFactor: "Downstream Watch",
-    description:
-      "Meltwater discharge gauging station reports continuous high-turbidity flow into Upper Shyok tributary basin.",
-    lastSync: "1h 10m ago",
-    mapPos: { x: 320, y: 420 },
-  },
-};
-
-interface TelemetryFeedItem {
-  id: string;
-  time: string;
-  source: string;
-  sourceType: "usgs" | "esa" | "cv" | "alert" | "harmony";
-  title: string;
-  description: string;
-}
-
-const TELEMETRY_STREAM: TelemetryFeedItem[] = [
-  {
-    id: "1",
-    time: "11:38",
-    source: "USGS",
-    sourceType: "usgs",
-    title: "Landsat-9 L2 Surface Reflectance",
-    description: "Orthorectification and cloud masking complete for path 148, row 035 (Siachen sector).",
-  },
-  {
-    id: "2",
-    time: "11:24",
-    source: "CV ENGINE",
-    sourceType: "cv",
-    title: "Segmentation Mask Generated",
-    description: "Subglacial water delineation confidence 98.4% for Teram Shehr basin.",
-  },
-  {
-    id: "3",
-    time: "10:48",
-    source: "ALERT ENGINE",
-    sourceType: "alert",
-    title: "Hazard Rule Triggered",
-    description: "Rule WRN-2026-0930-K2 elevated Teram Shehr threat status to Stage 2 Critical.",
-  },
-  {
-    id: "4",
-    time: "10:12",
-    source: "HARMONY",
-    sourceType: "harmony",
-    title: "ICESat-2 ATL06 Height Profile",
-    description: "214 elevation photons aligned along Siachen Central Transect Track #0721.",
-  },
-  {
-    id: "5",
-    time: "09:44",
-    source: "ESA SAR",
-    sourceType: "esa",
-    title: "Sentinel-1B IW Interferogram",
-    description: "Descending pass 106 interferometric phase unwrap complete across Saltoro Ridge.",
-  },
-  {
-    id: "6",
-    time: "09:15",
-    source: "CV ENGINE",
-    sourceType: "cv",
-    title: "Transverse Crevasse Vector Field",
-    description: "Automated feature tracking identified +28 cm/d displacement anomaly at Indira Col flank.",
-  },
-];
+import {
+  GLACIER_CATALOG,
+  INITIAL_TELEMETRY_STREAM,
+  MONITORED_SITES,
+  RISK_TIER_DEFINITIONS,
+  type RiskTier,
+  type TelemetryStreamItem,
+} from "@/lib/gmews-data";
 
 export default function CleanDashboardWorkspace() {
   // 1. Layer Modes
@@ -168,20 +23,21 @@ export default function CleanDashboardWorkspace() {
 
   // 3. Selected Glacier Site for Floating Inspector
   const [selectedSiteId, setSelectedSiteId] = useState<string>("teram_shehr");
-  const selectedSite = GLACIER_SITES[selectedSiteId] || GLACIER_SITES.teram_shehr;
+  const selectedSite = MONITORED_SITES[selectedSiteId] || MONITORED_SITES.teram_shehr;
+  const selectedTierStyle = RISK_TIER_DEFINITIONS[selectedSite.riskTier].styles;
 
   // 4. Timeline Scrubber & Animation
   const [epochYear, setEpochYear] = useState<number>(2026.8);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [compareMode, setCompareMode] = useState<"none" | "t12" | "baseline20">("none");
 
-  // 5. Alert Filters
-  const [alertFilter, setAlertFilter] = useState<"all" | "critical" | "warning">("all");
+  // 5. Alert Filters (Unified 4-Tier)
+  const [alertFilter, setAlertFilter] = useState<"All" | RiskTier>("All");
 
   // 6. Telemetry Streaming simulation
   const [isStreaming, setIsStreaming] = useState<boolean>(true);
   const [feedCategory, setFeedCategory] = useState<string>("all");
-  const [feedItems, setFeedItems] = useState<TelemetryFeedItem[]>(TELEMETRY_STREAM);
+  const [feedItems, setFeedItems] = useState<TelemetryStreamItem[]>(INITIAL_TELEMETRY_STREAM);
 
   // 7. Interactive KPI toggles
   const [showBasinPolygons, setShowBasinPolygons] = useState<boolean>(true);
@@ -208,13 +64,18 @@ export default function CleanDashboardWorkspace() {
     const timer = setInterval(() => {
       const now = new Date();
       const timeStr = now.toTimeString().substring(0, 5);
-      const randomSources = ["ESA SAR", "USGS", "CV ENGINE", "HARMONY"];
+      const randomSources = ["LANDSAT 9", "LANDSAT 8", "ICESat-2", "MODIS"];
       const randomSource = randomSources[Math.floor(Math.random() * randomSources.length)];
-      const newItem: TelemetryFeedItem = {
+      const newItem: TelemetryStreamItem = {
         id: Date.now().toString(),
         time: timeStr,
         source: randomSource,
-        sourceType: randomSource === "USGS" ? "usgs" : randomSource === "ESA SAR" ? "esa" : "cv",
+        sourceType:
+          randomSource === "MODIS"
+            ? "modis"
+            : randomSource === "ICESat-2"
+            ? "harmony"
+            : "usgs",
         title: `${randomSource} Telemetry Packet Sync`,
         description: `Ingested ${Math.floor(Math.random() * 80 + 20)}MB raw raster slice for Siachen Grid UTM 43N.`,
       };
@@ -254,7 +115,8 @@ export default function CleanDashboardWorkspace() {
 
   const filteredFeeds = feedItems.filter((item) => {
     if (feedCategory === "all") return true;
-    if (feedCategory === "satellite") return item.sourceType === "usgs" || item.sourceType === "esa";
+    if (feedCategory === "satellite")
+      return item.sourceType === "usgs" || item.sourceType === "harmony" || item.sourceType === "modis" || item.sourceType === "esa";
     if (feedCategory === "cv") return item.sourceType === "cv";
     if (feedCategory === "alert") return item.sourceType === "alert";
     return true;
@@ -276,7 +138,9 @@ export default function CleanDashboardWorkspace() {
             </span>
           </div>
           <div className="flex items-baseline gap-2 mt-2">
-            <span className="font-mono text-2xl font-bold text-white tracking-tight">14 Sites</span>
+            <span className="font-mono text-2xl font-bold text-white tracking-tight">
+              {GLACIER_CATALOG.length} Sites
+            </span>
             <span className="text-xs font-mono text-emerald-400 font-medium flex items-center">
               <span className="material-symbols-outlined text-[13px]">arrow_upward</span>
               +3.4 cm/d
@@ -324,9 +188,9 @@ export default function CleanDashboardWorkspace() {
             </span>
           </div>
           <div className="flex items-baseline gap-2 mt-2">
-            <span className="font-mono text-2xl font-bold text-rose-400 tracking-tight">STAGE 3</span>
+            <span className="font-mono text-2xl font-bold text-rose-400 tracking-tight">CRITICAL</span>
             <span className="text-xs font-mono text-rose-300 font-medium px-2 py-0.5 rounded bg-rose-500/20">
-              HIGH RISK
+              TIER 4
             </span>
           </div>
           <div className="flex items-center justify-between text-[11px] text-slate-400 mt-2 pt-2 border-t border-slate-800/80">
@@ -713,12 +577,8 @@ export default function CleanDashboardWorkspace() {
               <div className="flex items-center justify-between pb-2 border-b border-slate-800">
                 <div className="flex items-center gap-2">
                   <span
-                    className={`w-2.5 h-2.5 rounded-full ${
-                      selectedSite.status === "critical"
-                        ? "bg-rose-500 animate-pulse"
-                        : selectedSite.status === "warning"
-                        ? "bg-amber-400"
-                        : "bg-sky-400"
+                    className={`w-2.5 h-2.5 rounded-full ${selectedTierStyle.dot} ${
+                      selectedSite.riskTier === "Critical" ? "animate-pulse" : ""
                     }`}
                   />
                   <span className="font-medium text-xs text-white truncate max-w-[150px]">
@@ -726,15 +586,9 @@ export default function CleanDashboardWorkspace() {
                   </span>
                 </div>
                 <span
-                  className={`px-2 py-0.5 rounded-full text-[9px] font-semibold font-mono ${
-                    selectedSite.status === "critical"
-                      ? "bg-rose-500/20 text-rose-300 border border-rose-500/40"
-                      : selectedSite.status === "warning"
-                      ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
-                      : "bg-sky-500/20 text-sky-300 border border-sky-500/40"
-                  }`}
+                  className={`px-2 py-0.5 rounded-full text-[9px] font-semibold font-mono uppercase ${selectedTierStyle.badge}`}
                 >
-                  {selectedSite.statusLabel}
+                  {selectedSite.riskTier}
                 </span>
               </div>
 
@@ -867,9 +721,9 @@ export default function CleanDashboardWorkspace() {
               {/* Alert Filter Tabs */}
               <div className="flex items-center gap-1 text-[10px] font-mono">
                 <button
-                  onClick={() => setAlertFilter("all")}
+                  onClick={() => setAlertFilter("All")}
                   className={`px-2 py-0.5 rounded ${
-                    alertFilter === "all"
+                    alertFilter === "All"
                       ? "bg-slate-800 text-white font-semibold"
                       : "text-slate-400 hover:text-slate-200"
                   }`}
@@ -877,30 +731,40 @@ export default function CleanDashboardWorkspace() {
                   All (4)
                 </button>
                 <button
-                  onClick={() => setAlertFilter("critical")}
+                  onClick={() => setAlertFilter("Critical")}
                   className={`px-2 py-0.5 rounded ${
-                    alertFilter === "critical"
+                    alertFilter === "Critical"
                       ? "bg-rose-500/20 text-rose-300 font-semibold"
                       : "text-slate-400 hover:text-rose-300"
                   }`}
                 >
-                  Crit (1)
+                  Critical (1)
                 </button>
                 <button
-                  onClick={() => setAlertFilter("warning")}
+                  onClick={() => setAlertFilter("Warning")}
                   className={`px-2 py-0.5 rounded ${
-                    alertFilter === "warning"
+                    alertFilter === "Warning"
                       ? "bg-amber-500/20 text-amber-300 font-semibold"
                       : "text-slate-400 hover:text-amber-300"
                   }`}
                 >
-                  Wrn (2)
+                  Warning (2)
+                </button>
+                <button
+                  onClick={() => setAlertFilter("Watch")}
+                  className={`px-2 py-0.5 rounded ${
+                    alertFilter === "Watch"
+                      ? "bg-sky-500/20 text-sky-300 font-semibold"
+                      : "text-slate-400 hover:text-sky-300"
+                  }`}
+                >
+                  Watch (1)
                 </button>
               </div>
             </div>
 
             {/* Card 1: Critical - Teram Shehr */}
-            {(alertFilter === "all" || alertFilter === "critical") && (
+            {(alertFilter === "All" || alertFilter === "Critical") && (
               <div
                 onClick={() => setSelectedSiteId("teram_shehr")}
                 className={`p-4 rounded-xl bg-surface-card border transition-all flex flex-col gap-2.5 shadow-sm relative overflow-hidden cursor-pointer ${
@@ -912,8 +776,8 @@ export default function CleanDashboardWorkspace() {
                 <div className="absolute top-0 left-0 bottom-0 w-1 bg-rose-500" />
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <span className="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 text-[10px] font-mono font-bold">
-                      CRITICAL
+                    <span className="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 text-[10px] font-mono font-bold uppercase">
+                      Critical
                     </span>
                     <span className="text-sm font-semibold text-white">
                       Teram Shehr Subglacial Basin
@@ -944,7 +808,7 @@ export default function CleanDashboardWorkspace() {
                   </div>
                 </div>
                 <div className="flex items-center justify-between pt-1">
-                  <span className="text-[11px] text-slate-400">GLOF Broadcast: Stage 2</span>
+                  <span className="text-[11px] text-slate-400">Expert Verification Required</span>
                   <Link
                     href="/investigate"
                     className="flex items-center gap-1 text-xs font-medium text-sky-400 hover:text-sky-300 transition-colors"
@@ -957,7 +821,7 @@ export default function CleanDashboardWorkspace() {
             )}
 
             {/* Card 2: Warning - Saltoro Hanging Wall */}
-            {(alertFilter === "all" || alertFilter === "warning") && (
+            {(alertFilter === "All" || alertFilter === "Warning") && (
               <div
                 onClick={() => setSelectedSiteId("saltoro_ridge")}
                 className={`p-4 rounded-xl bg-surface-card border transition-all flex flex-col gap-2 shadow-sm relative overflow-hidden cursor-pointer ${
@@ -969,15 +833,15 @@ export default function CleanDashboardWorkspace() {
                 <div className="absolute top-0 left-0 bottom-0 w-1 bg-amber-500" />
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[10px] font-mono font-bold">
-                      WARNING
+                    <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[10px] font-mono font-bold uppercase">
+                      Warning
                     </span>
                     <span className="text-sm font-semibold text-white">Saltoro Hanging Wall</span>
                   </div>
                   <span className="text-xs font-mono text-slate-400">48m ago</span>
                 </div>
                 <p className="text-xs text-slate-300 leading-relaxed">
-                  Crevasse cleavage widening along 420,000 m³ hanging ice serac. Acceleration +112% relative to 2024 SAR baseline.
+                  Crevasse cleavage widening along 420,000 m³ hanging ice serac. Acceleration +112% relative to 2024 baseline.
                 </p>
                 <div className="flex items-center justify-between pt-1">
                   <span className="text-[11px] font-mono text-amber-400">Dam Factor: 1.14 Marginal</span>
@@ -989,6 +853,32 @@ export default function CleanDashboardWorkspace() {
                     <span className="material-symbols-outlined text-[14px]">arrow_forward</span>
                   </Link>
                 </div>
+              </div>
+            )}
+
+            {/* Card 3: Watch - Nubra Valley Outflow Snout */}
+            {alertFilter === "Watch" && (
+              <div
+                onClick={() => setSelectedSiteId("nubra_snout")}
+                className={`p-4 rounded-xl bg-surface-card border transition-all flex flex-col gap-2 shadow-sm relative overflow-hidden cursor-pointer ${
+                  selectedSiteId === "nubra_snout"
+                    ? "border-sky-500 ring-1 ring-sky-500"
+                    : "border-sky-500/40 hover:border-sky-500/70"
+                }`}
+              >
+                <div className="absolute top-0 left-0 bottom-0 w-1 bg-sky-500" />
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 text-[10px] font-mono font-bold uppercase">
+                      Watch
+                    </span>
+                    <span className="text-sm font-semibold text-white">Nubra Valley Outflow Snout</span>
+                  </div>
+                  <span className="text-xs font-mono text-slate-400">1h 10m ago</span>
+                </div>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  {MONITORED_SITES.nubra_snout.description}
+                </p>
               </div>
             )}
           </div>
