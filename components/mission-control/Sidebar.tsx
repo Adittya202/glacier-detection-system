@@ -30,9 +30,9 @@ const NAV_ITEMS: NavItem[] = [
     badgeClass: "bg-rose-500/20 text-rose-300 font-medium",
   },
   { id: "time-series", label: "Time Series", icon: "stacked_line_chart", href: "/time-series" },
-  { id: "pipeline-jobs", label: "Pipeline Jobs", icon: "sync_alt", href: "/#pipeline" },
-  { id: "data-sources", label: "Data Sources", icon: "dataset", href: "/#data-sources" },
-  { id: "briefings", label: "Briefings", icon: "summarize", href: "/#briefings" },
+  { id: "pipeline-jobs", label: "Pipeline Jobs", icon: "sync_alt", href: "/pipeline" },
+  { id: "data-sources", label: "Data Sources", icon: "dataset", href: "/data-sources" },
+  { id: "briefings", label: "Briefings", icon: "summarize", href: "/briefings" },
   { id: "docs", label: "Documentation & Pitch", icon: "menu_book", href: "/docs", badge: "Live", badgeClass: "bg-sky-500/20 text-sky-300 font-semibold" },
 ];
 
@@ -165,12 +165,12 @@ export default function Sidebar() {
             </div>
 
             <div className="flex flex-col gap-space-xs pt-space-xs">
-              <button className="flex items-center gap-space-sm px-space-xs py-1 text-on-surface-variant hover:text-on-surface font-label-sm text-[10px] transition-colors text-left">
+              <Link href="/data-sources" className="flex items-center gap-space-sm px-space-xs py-1 text-on-surface-variant hover:text-on-surface font-label-sm text-[10px] transition-colors text-left">
                 <span className="material-symbols-outlined text-[14px]">
                   settings
                 </span>
-                <span>Settings &amp; Config</span>
-              </button>
+                <span>NASA Sources &amp; APIs</span>
+              </Link>
               <Link href="/docs" className="flex items-center gap-space-sm px-space-xs py-1 text-on-surface-variant hover:text-on-surface font-label-sm text-[10px] transition-colors text-left">
                 <span className="material-symbols-outlined text-[14px]">
                   description

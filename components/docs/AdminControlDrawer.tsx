@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { DocsConfig } from "./docsData";
 
 interface AdminControlDrawerProps {
@@ -17,11 +17,38 @@ export function AdminControlDrawer({
   isWithinWindow
 }: AdminControlDrawerProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const [showAdminTrigger, setShowAdminTrigger] = useState(false);
   const [published, setPublished] = useState(config.published);
   const [devOverride, setDevOverride] = useState(config.devOverride);
   const [startDate, setStartDate] = useState(config.startDate);
   const [endDate, setEndDate] = useState(config.endDate);
   const [savedFeedback, setSavedFeedback] = useState(false);
+
+  // Only reveal Publishing Controls when ?admin=1 is present or via Ctrl+Shift+A
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("admin") === "1") {
+      setShowAdminTrigger(true);
+    }
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "a") {
+        e.preventDefault();
+        setShowAdminTrigger((prev) => {
+          const next = !prev;
+          if (!next) setIsOpen(false);
+          return next;
+        });
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
+  if (!showAdminTrigger && !isOpen) {
+    return null;
+  }
 
   const handleSave = () => {
     onUpdateConfig({

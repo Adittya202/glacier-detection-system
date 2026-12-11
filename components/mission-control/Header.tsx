@@ -1,12 +1,43 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useMemo, useRef } from "react";
 import Image from "next/image";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useSidebar } from "@/context/SidebarContext";
+import {
+  GLACIER_CATALOG,
+  MONITORED_SITES,
+  NASA_DATA_SOURCES,
+} from "@/lib/gmews-data";
+
+interface SearchResultItem {
+  id: string;
+  category: "Glacier" | "Alert" | "NASA Source" | "Docs & Workspace";
+  title: string;
+  subtitle: string;
+  href: string;
+  badge?: string;
+}
+
+const STATIC_WORKSPACE_INDEX: SearchResultItem[] = [
+  { id: "ws-ts", category: "Docs & Workspace", title: "Historical Time-Series & 6-Month Comparison", subtitle: "2017–2024 Mass Balance, Jan vs Jul, Facies & NASA CMR", href: "/time-series" },
+  { id: "ws-alerts", category: "Docs & Workspace", title: "Automated Risk Assessment & Expert Verification", subtitle: "Normal / Watch / Warning / Critical Threshold Engine", href: "/alerts" },
+  { id: "ws-obs", category: "Docs & Workspace", title: "NASA Observations & NDSI/NDWI Inspector", subtitle: "Landsat 8/9, ICESat-2, MODIS Spectral Analysis", href: "/observations" },
+  { id: "ws-inv", category: "Docs & Workspace", title: "Investigation Workspace (Before/After Swipe)", subtitle: "Draggable split-view & NDSI/NDWI overlays", href: "/investigate" },
+  { id: "ws-glof", category: "Docs & Workspace", title: "GLOF Hydrodynamic Modeling", subtitle: "Froehlich (2008) & Manning-Strickler Flood Waves", href: "/glof-modeling" },
+  { id: "ws-pipe", category: "Docs & Workspace", title: "Pipeline Jobs", subtitle: "6-month automated satellite ingestion status", href: "/pipeline" },
+  { id: "ws-brief", category: "Docs & Workspace", title: "Executive Risk Briefings", subtitle: "Printable & Markdown decision-support reports", href: "/briefings" },
+  { id: "ws-docs", category: "Docs & Workspace", title: "YC Pitch Deck & Technical Documentation", subtitle: "Team Poco • AI Congress Whitepaper (/docs)", href: "/docs" },
+];
 
 export default function Header() {
+  const router = useRouter();
   const { isCollapsed, toggleSidebar } = useSidebar();
   const [utcTime, setUtcTime] = useState("UTC 11:42:08");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const updateTime = () => {
@@ -17,6 +48,73 @@ export default function Header() {
     const interval = setInterval(updateTime, 1000);
     return () => clearInterval(interval);
   }, []);
+
+  // Global Cmd+K / Ctrl+K shortcut & Escape close
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setIsSearchOpen(true);
+        setTimeout(() => searchInputRef.current?.focus(), 0);
+      } else if (e.key === "Escape") {
+        setIsSearchOpen(false);
+        searchInputRef.current?.blur();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const searchIndex: SearchResultItem[] = useMemo(() => {
+    const glaciers: SearchResultItem[] = GLACIER_CATALOG.map((g) => ({
+      id: `gl-${g.id}`,
+      category: "Glacier",
+      title: g.name,
+      subtitle: `${g.code} • ${g.sector} • ${g.areaKm2} km²`,
+      href: "/glaciers",
+      badge: g.riskTier,
+    }));
+
+    const alerts: SearchResultItem[] = Object.values(MONITORED_SITES).map((s) => ({
+      id: `al-${s.id}`,
+      category: "Alert",
+      title: s.name,
+      subtitle: `${s.coords} • ${s.riskFactor}`,
+      href: "/alerts",
+      badge: s.riskTier,
+    }));
+
+    const sources: SearchResultItem[] = NASA_DATA_SOURCES.map((d) => ({
+      id: `src-${d.id}`,
+      category: "NASA Source",
+      title: d.name,
+      subtitle: `${d.agency} • ${d.primaryIndices.join(", ")}`,
+      href: "/data-sources",
+      badge: d.revisitCadence,
+    }));
+
+    return [...alerts, ...glaciers, ...sources, ...STATIC_WORKSPACE_INDEX];
+  }, []);
+
+  const searchResults = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return searchIndex.slice(0, 8);
+    return searchIndex
+      .filter(
+        (item) =>
+          item.title.toLowerCase().includes(q) ||
+          item.subtitle.toLowerCase().includes(q) ||
+          item.category.toLowerCase().includes(q) ||
+          (item.badge && item.badge.toLowerCase().includes(q))
+      )
+      .slice(0, 10);
+  }, [searchIndex, searchQuery]);
+
+  const handleSelectResult = (href: string) => {
+    setIsSearchOpen(false);
+    setSearchQuery("");
+    router.push(href);
+  };
 
   return (
     <header
@@ -71,21 +169,82 @@ export default function Header() {
         </button>
       </div>
 
-      {/* Global Search Bar */}
-      <div className="flex-1 max-w-md mx-4 hidden md:block">
+      {/* Global Search Bar (Cmd+K Interactive Palette) */}
+      <div className="flex-1 max-w-md mx-4 hidden md:block relative">
         <div className="relative flex items-center">
           <span className="material-symbols-outlined absolute left-3 text-[16px] text-slate-400">
             search
           </span>
           <input
+            ref={searchInputRef}
             type="text"
-            placeholder="Search glaciers, melt basins, elevation profiles or observations..."
+            value={searchQuery}
+            onFocus={() => setIsSearchOpen(true)}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setIsSearchOpen(true);
+            }}
+            placeholder="Search glaciers, alerts, NASA datasets, or docs..."
             className="w-full h-8 pl-9 pr-12 rounded-lg bg-slate-900/80 border border-slate-800 focus:border-sky-500/70 focus:ring-1 focus:ring-sky-500/40 text-xs text-slate-200 placeholder:text-slate-500 transition-all font-sans"
           />
           <kbd className="absolute right-2.5 px-1.5 py-0.5 rounded bg-slate-800/80 border border-slate-700/60 text-[10px] font-mono text-slate-400">
             ⌘K
           </kbd>
         </div>
+
+        {/* Live Search Results Dropdown */}
+        {isSearchOpen && (
+          <>
+            <div
+              className="fixed inset-0 z-40"
+              onClick={() => setIsSearchOpen(false)}
+            />
+            <div className="absolute left-0 right-0 top-10 z-50 rounded-xl bg-slate-950/95 border border-slate-700/80 shadow-2xl backdrop-blur-xl overflow-hidden">
+              <div className="px-3 py-2 border-b border-slate-800 flex items-center justify-between text-[10px] font-mono text-slate-400">
+                <span>
+                  {searchQuery.trim()
+                    ? `${searchResults.length} matches for "${searchQuery}"`
+                    : "Quick Jump — Glaciers, Alerts & Workspaces"}
+                </span>
+                <span>ESC to close</span>
+              </div>
+              <div className="max-h-80 overflow-y-auto divide-y divide-slate-800/60">
+                {searchResults.length > 0 ? (
+                  searchResults.map((item) => (
+                    <button
+                      key={item.id}
+                      onClick={() => handleSelectResult(item.href)}
+                      className="w-full px-3.5 py-2.5 text-left hover:bg-slate-800/70 transition-colors flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-slate-800 text-sky-300">
+                            {item.category}
+                          </span>
+                          <span className="text-xs font-medium text-white truncate">
+                            {item.title}
+                          </span>
+                        </div>
+                        <p className="text-[10.5px] text-slate-400 truncate mt-0.5">
+                          {item.subtitle}
+                        </p>
+                      </div>
+                      {item.badge && (
+                        <span className="text-[10px] font-mono text-slate-300 shrink-0 px-2 py-0.5 rounded bg-slate-900 border border-slate-700">
+                          {item.badge}
+                        </span>
+                      )}
+                    </button>
+                  ))
+                ) : (
+                  <div className="p-4 text-center text-xs text-slate-500 font-mono">
+                    No matching glaciers, alerts, or documentation sections.
+                  </div>
+                )}
+              </div>
+            </div>
+          </>
+        )}
       </div>
 
       {/* Right Controls & Status Indicators */}
@@ -99,10 +258,13 @@ export default function Header() {
         </div>
 
         {/* Environmental Advisory Pill */}
-        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs font-medium">
+        <Link
+          href="/alerts"
+          className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-300 text-xs font-medium transition-colors"
+        >
           <span className="material-symbols-outlined text-[15px] text-rose-400">crisis_alert</span>
-          <span className="text-[11px]">1 High Advisory</span>
-        </div>
+          <span className="text-[11px]">1 Critical Alert</span>
+        </Link>
 
         {/* UTC Clock */}
         <div className="hidden 2xl:flex items-center px-2 py-1 rounded-lg bg-slate-900/80 border border-slate-800 text-[10px] font-mono text-slate-300">

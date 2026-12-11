@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { DEFAULT_DOCS_CONFIG, DocsConfig } from "./docsData";
 import { PitchDeckSection } from "./PitchDeckSection";
@@ -10,6 +10,33 @@ import { LiveSyncSection } from "./LiveSyncSection";
 import { AdminControlDrawer } from "./AdminControlDrawer";
 
 type TabMode = "all" | "pitch" | "tech" | "live" | "team";
+
+interface DocSectionIndexItem {
+  id: string;
+  anchor: string;
+  tab: Exclude<TabMode, "all">;
+  title: string;
+  keywords: string;
+}
+
+const DOC_SECTION_INDEX: DocSectionIndexItem[] = [
+  { id: "sec-problem", anchor: "#pitch-problem", tab: "pitch", title: "01. The Problem (GLOF & Retreat)", keywords: "problem glacier retreat glof moraine sudden breach downstream warshi panamik" },
+  { id: "sec-solution", anchor: "#pitch-solution", tab: "pitch", title: "02. The Solution (GMEWS)", keywords: "solution satellite earth observation hydrograph ndsi ndwi alert triage" },
+  { id: "sec-why", anchor: "#pitch-why-now", tab: "pitch", title: "03. Why Now?", keywords: "why now timing nasa open data copernicus landsat icesat modis nextjs" },
+  { id: "sec-product", anchor: "#pitch-product", tab: "pitch", title: "04. Product Architecture & Workspaces", keywords: "product demo mission control investigate glof modeling glaciers observations time series alerts" },
+  { id: "sec-market", anchor: "#pitch-market", tab: "pitch", title: "05. Target Beneficiaries & Market", keywords: "market beneficiaries defense ndma disaster management hydroelectric infrastructure" },
+  { id: "sec-business", anchor: "#pitch-business", tab: "pitch", title: "06. Delivery Model & Sustainability", keywords: "business model public civic warning enterprise infrastructure custom basin" },
+  { id: "sec-advantage", anchor: "#pitch-advantage", tab: "pitch", title: "07. Competitive Differentiation", keywords: "competition advantage desktop gis qgis arcgis static portal" },
+  { id: "sec-gtm", anchor: "#pitch-gtm", tab: "pitch", title: "08. Roadmap & Expansion Plan", keywords: "roadmap go to market phase stac pan himalayan nepal bhutan" },
+  { id: "sec-team", anchor: "#team", tab: "team", title: "Team Poco (AI Congress)", keywords: "team poco adittya dey takib al hasan abrar kamal toha jannatul mehzabin suchinta researcher developer presenter leader" },
+  { id: "sec-arch", anchor: "#tech-architecture", tab: "tech", title: "System Architecture & Topography", keywords: "architecture landsat 8 landsat 9 icesat-2 modis nasa earthdata cmr harmony api routes ndsi ndwi" },
+  { id: "sec-features", anchor: "#tech-features", tab: "tech", title: "Feature Matrix & Delivery Status", keywords: "feature matrix live operational upcoming planned time series risk engine verification" },
+  { id: "sec-stack", anchor: "#tech-stack", tab: "tech", title: "Full Technology Stack", keywords: "tech stack nextjs 16 react 19 typescript 5 tailwind css v4 svg api routes" },
+  { id: "sec-models", anchor: "#tech-models", tab: "tech", title: "Hydrodynamic Physics & Spectral Models", keywords: "froehlich 2008 manning strickler q_peak ndsi ndwi breach discharge physics" },
+  { id: "sec-security", anchor: "#tech-security", tab: "tech", title: "Security & Operational Governance", keywords: "security privacy governance public access publishing window asia dhaka" },
+  { id: "sec-live", anchor: "#live-telemetry", tab: "live", title: "Live Telemetry & Cryosphere State", keywords: "live telemetry siachen teram shehr saltoro nubra critical warning watch normal" },
+  { id: "sec-evac", anchor: "#live-evacuation", tab: "live", title: "Downstream Settlement Wavefront Timing", keywords: "evacuation warshi panamik tegar nubra confluence arrival time depth velocity" },
+];
 
 export function DocsClientWorkspace() {
   const [config, setConfig] = useState<DocsConfig>(DEFAULT_DOCS_CONFIG);
@@ -33,6 +60,30 @@ export function DocsClientWorkspace() {
 
   // Determine if public page should render
   const isVisible = config.published && (isWithinWindow || config.devOverride);
+
+  // Live documentation search filtering
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const matchedSections = useMemo(() => {
+    if (!normalizedQuery) return DOC_SECTION_INDEX;
+    return DOC_SECTION_INDEX.filter(
+      (sec) =>
+        sec.title.toLowerCase().includes(normalizedQuery) ||
+        sec.keywords.toLowerCase().includes(normalizedQuery)
+    );
+  }, [normalizedQuery]);
+
+  const showPitch =
+    (activeTab === "all" || activeTab === "pitch") &&
+    (!normalizedQuery || matchedSections.some((s) => s.tab === "pitch"));
+  const showTeam =
+    (activeTab === "all" || activeTab === "team") &&
+    (!normalizedQuery || matchedSections.some((s) => s.tab === "team"));
+  const showTech =
+    (activeTab === "all" || activeTab === "tech") &&
+    (!normalizedQuery || matchedSections.some((s) => s.tab === "tech"));
+  const showLive =
+    (activeTab === "all" || activeTab === "live") &&
+    (!normalizedQuery || matchedSections.some((s) => s.tab === "live"));
 
   // If offline / access blocked
   if (!isVisible) {
@@ -184,10 +235,54 @@ export function DocsClientWorkspace() {
 
       {/* Main Content Body */}
       <main className="max-w-7xl mx-auto w-full px-6 py-8 space-y-12">
-        {(activeTab === "all" || activeTab === "pitch") && <PitchDeckSection />}
-        {(activeTab === "all" || activeTab === "team") && <TeamSection />}
-        {(activeTab === "all" || activeTab === "tech") && <TechDocsSection />}
-        {(activeTab === "all" || activeTab === "live") && <LiveSyncSection />}
+        {/* Live Search Filter Results Bar */}
+        {normalizedQuery && (
+          <div className="rounded-xl bg-slate-900/80 border border-sky-500/35 p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2 text-xs font-mono">
+              <span className="text-sky-300">
+                Showing {matchedSections.length} matching documentation section
+                {matchedSections.length === 1 ? "" : "s"} for &ldquo;{searchQuery}&rdquo;
+              </span>
+              <button
+                onClick={() => setSearchQuery("")}
+                className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300"
+              >
+                Clear Filter
+              </button>
+            </div>
+            {matchedSections.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5">
+                {matchedSections.map((sec) => (
+                  <a
+                    key={sec.id}
+                    href={sec.anchor}
+                    onClick={() => {
+                      if (activeTab !== "all" && activeTab !== sec.tab) {
+                        setActiveTab("all");
+                      }
+                    }}
+                    className="px-2.5 py-1 rounded-md bg-slate-950 hover:bg-slate-800 border border-slate-700 text-[11px] font-mono text-slate-200 hover:text-sky-300 transition-colors"
+                  >
+                    {sec.title}
+                  </a>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-slate-400">
+                No sections match &ldquo;{searchQuery}&rdquo;. Try searching for{" "}
+                <code className="text-sky-300">NDSI</code>,{" "}
+                <code className="text-sky-300">Landsat</code>,{" "}
+                <code className="text-sky-300">Team Poco</code>, or{" "}
+                <code className="text-sky-300">Froehlich</code>.
+              </p>
+            )}
+          </div>
+        )}
+
+        {showPitch && <PitchDeckSection />}
+        {showTeam && <TeamSection />}
+        {showTech && <TechDocsSection />}
+        {showLive && <LiveSyncSection />}
       </main>
 
       {/* Footer */}

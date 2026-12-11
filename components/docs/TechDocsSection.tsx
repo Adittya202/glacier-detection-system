@@ -22,28 +22,28 @@ export function TechDocsSection() {
             {/* Layer 1: Ingestion */}
             <div className="p-4 rounded-lg bg-slate-900/90 border border-sky-500/20">
               <span className="text-[11px] font-semibold text-sky-400 uppercase tracking-wider block mb-2">
-                Layer 1: Earth Observation Ingestion &amp; Sensor Feeds
+                Layer 1: NASA Earthdata CMR &amp; Harmony Satellite Sources
               </span>
               <div className="grid grid-cols-4 gap-3">
                 <div className="p-2.5 rounded bg-slate-950 border border-slate-800 text-slate-300">
-                  <div className="text-white font-bold">Sentinel-1B</div>
-                  <div className="text-[10px] text-slate-400">C-Band SAR / Coherence</div>
-                  <div className="text-[9px] text-emerald-400 mt-1">Status: Active</div>
+                  <div className="text-white font-bold">Landsat 8</div>
+                  <div className="text-[10px] text-slate-400">30m OLI • NDSI / NDWI / FCC</div>
+                  <div className="text-[9px] text-emerald-400 mt-1">Status: Active (CMR HLSL30)</div>
                 </div>
                 <div className="p-2.5 rounded bg-slate-950 border border-slate-800 text-slate-300">
-                  <div className="text-white font-bold">Landsat-9</div>
-                  <div className="text-[10px] text-slate-400">SWIR Thermal / Multispectral</div>
-                  <div className="text-[9px] text-emerald-400 mt-1">Status: Active</div>
+                  <div className="text-white font-bold">Landsat 9</div>
+                  <div className="text-[10px] text-slate-400">30m OLI-2 • SWIR Thermal &amp; Lakes</div>
+                  <div className="text-[9px] text-emerald-400 mt-1">Status: Active (CMR HLSL30)</div>
                 </div>
                 <div className="p-2.5 rounded bg-slate-950 border border-slate-800 text-slate-300">
                   <div className="text-white font-bold">ICESat-2</div>
-                  <div className="text-[10px] text-slate-400">ATL06 Photon Altimetry</div>
-                  <div className="text-[9px] text-emerald-400 mt-1">Status: Active</div>
+                  <div className="text-[10px] text-slate-400">ATL06 Photon Laser Altimetry</div>
+                  <div className="text-[9px] text-emerald-400 mt-1">Status: Active (Harmony ATL06)</div>
                 </div>
                 <div className="p-2.5 rounded bg-slate-950 border border-slate-800 text-slate-300">
-                  <div className="text-white font-bold">Ground Hydrology</div>
-                  <div className="text-[10px] text-slate-400">Nubra/Shyok Gauge Telemetry</div>
-                  <div className="text-[9px] text-emerald-400 mt-1">Status: Synced</div>
+                  <div className="text-white font-bold">MODIS</div>
+                  <div className="text-[10px] text-slate-400">500m Terra/Aqua Regional Snow</div>
+                  <div className="text-[9px] text-emerald-400 mt-1">Status: Active (CMR MOD10A1)</div>
                 </div>
               </div>
             </div>
@@ -56,20 +56,20 @@ export function TechDocsSection() {
             {/* Layer 2: Core Processing & Models */}
             <div className="p-4 rounded-lg bg-slate-900/90 border border-purple-500/20">
               <span className="text-[11px] font-semibold text-purple-400 uppercase tracking-wider block mb-2">
-                Layer 2: Analytics &amp; Hydrodynamic Modeling Engine
+                Layer 2: Next.js App Router API Routes &amp; Geospatial Processing Core
               </span>
               <div className="grid grid-cols-3 gap-3">
                 <div className="p-2.5 rounded bg-slate-950 border border-slate-800 text-slate-300">
-                  <div className="text-white font-bold">DInSAR Crevasse Triage</div>
-                  <div className="text-[10px] text-slate-400">Transverse shear dilation &amp; velocity tracking</div>
+                  <div className="text-white font-bold">NASA CMR &amp; Data APIs</div>
+                  <div className="text-[10px] text-slate-400">/api/nasa-search &amp; /api/observations (BBox + Date Subsetting)</div>
                 </div>
                 <div className="p-2.5 rounded bg-slate-950 border border-slate-800 text-slate-300">
-                  <div className="text-white font-bold">Dam-Break Hydrograph</div>
-                  <div className="text-[10px] text-slate-400">Q_peak calculation &amp; impulse wave propagation</div>
+                  <div className="text-white font-bold">NDSI / NDWI &amp; Hydrodynamics</div>
+                  <div className="text-[10px] text-slate-400">Snow/Lake boundary masks, Froehlich Q_peak &amp; wave routing</div>
                 </div>
                 <div className="p-2.5 rounded bg-slate-950 border border-slate-800 text-slate-300">
-                  <div className="text-white font-bold">Risk Scoring &amp; Triage</div>
-                  <div className="text-[10px] text-slate-400">Threshold categorizer (Nominal → Advisory → Critical)</div>
+                  <div className="text-white font-bold">4-Tier Risk &amp; Verification</div>
+                  <div className="text-[10px] text-slate-400">Normal → Watch → Warning → Critical + Expert Sign-Off</div>
                 </div>
               </div>
             </div>
@@ -82,23 +82,20 @@ export function TechDocsSection() {
             {/* Layer 3: Presentation Workspaces */}
             <div className="p-4 rounded-lg bg-slate-900/90 border border-emerald-500/20">
               <span className="text-[11px] font-semibold text-emerald-400 uppercase tracking-wider block mb-2">
-                Layer 3: Next.js 16 Presentation &amp; Operator Interface
+                Layer 3: Next.js 16 + React 19 + Tailwind CSS v4 Workspaces
               </span>
-              <div className="grid grid-cols-5 gap-2 text-center">
+              <div className="grid grid-cols-4 gap-2 text-center">
                 <div className="p-2 rounded bg-slate-950 border border-slate-800 text-white font-bold text-[11px]">
-                  Mission Control (/)
+                  Mission Control (/) &amp; Hub
                 </div>
                 <div className="p-2 rounded bg-slate-950 border border-slate-800 text-white font-bold text-[11px]">
-                  Surveillance Hub (/dashboard)
+                  Time Series (/time-series)
                 </div>
                 <div className="p-2 rounded bg-slate-950 border border-slate-800 text-white font-bold text-[11px]">
-                  GLOF Engine (/glof-modeling)
+                  NDSI/NDWI (/observations &amp; /investigate)
                 </div>
                 <div className="p-2 rounded bg-slate-950 border border-slate-800 text-white font-bold text-[11px]">
-                  Investigation (/investigate)
-                </div>
-                <div className="p-2 rounded bg-slate-950 border border-slate-800 text-white font-bold text-[11px]">
-                  Observations (/observations)
+                  Risk Alerts (/alerts) &amp; GLOF
                 </div>
               </div>
             </div>
@@ -176,26 +173,48 @@ export function TechDocsSection() {
                 <td className="p-3 text-slate-400">Siachen, Teram Shehr, Saltoro, Nubra datasets loaded.</td>
               </tr>
               <tr>
-                <td className="p-3 font-semibold text-white">Observations Feed &amp; Scene Filtering</td>
-                <td className="p-3 font-mono text-slate-400">Sensor Catalog</td>
-                <td className="p-3 font-mono text-sky-400">/observations</td>
+                <td className="p-3 font-semibold text-white">6-Month Historical Time-Series &amp; Facies</td>
+                <td className="p-3 font-mono text-slate-400">Trend Analytics</td>
+                <td className="p-3 font-mono text-sky-400">/time-series</td>
                 <td className="p-3">
                   <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
                     Live Operational
                   </span>
                 </td>
-                <td className="p-3 text-slate-400">Scene search across Sentinel-1B, Landsat-9, ICESat-2.</td>
+                <td className="p-3 text-slate-400">2017–2024 Mass Balance, Jan vs Jul deltas, Siachen Facies &amp; live NASA CMR query.</td>
               </tr>
               <tr>
-                <td className="p-3 font-semibold text-white">Automated STAC API Ingestion Daemon</td>
+                <td className="p-3 font-semibold text-white">NDSI / NDWI Spectral Analysis &amp; NASA CMR API</td>
+                <td className="p-3 font-mono text-slate-400">Earthdata API</td>
+                <td className="p-3 font-mono text-sky-400">/observations &amp; /api/nasa-search</td>
+                <td className="p-3">
+                  <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                    Live Operational
+                  </span>
+                </td>
+                <td className="p-3 text-slate-400">Landsat 8/9, ICESat-2, MODIS filtering + live NDSI/NDWI formulas &amp; BBox subsetting.</td>
+              </tr>
+              <tr>
+                <td className="p-3 font-semibold text-white">4-Tier Automated Risk &amp; Expert Verification</td>
+                <td className="p-3 font-mono text-slate-400">Early Warning</td>
+                <td className="p-3 font-mono text-sky-400">/alerts &amp; /api/observations</td>
+                <td className="p-3">
+                  <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                    Live Operational
+                  </span>
+                </td>
+                <td className="p-3 text-slate-400">Normal / Watch / Warning / Critical evaluator with glaciologist sign-off log.</td>
+              </tr>
+              <tr>
+                <td className="p-3 font-semibold text-white">Scheduled Cloud Raster Processing Worker</td>
                 <td className="p-3 font-mono text-slate-400">Cloud Pipeline</td>
-                <td className="p-3 font-mono text-slate-400">Backend / Workers</td>
+                <td className="p-3 font-mono text-slate-400">Python / GIS Worker</td>
                 <td className="p-3">
                   <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-amber-500/20 text-amber-400 border border-amber-500/30">
                     Upcoming (Phase 2)
                   </span>
                 </td>
-                <td className="p-3 text-slate-400">Direct polling of ESA Copernicus Hub &amp; Planetary Computer.</td>
+                <td className="p-3 text-slate-400">Automated pixel-level GeoTIFF NDSI/NDWI raster pipeline persisting to PostGIS.</td>
               </tr>
               <tr>
                 <td className="p-3 font-semibold text-white">Automated Multi-Channel SMS/CAP Emergency Broadcast</td>
@@ -225,31 +244,31 @@ export function TechDocsSection() {
 
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
           <div className="p-4 rounded-lg bg-slate-950/80 border border-slate-800 space-y-2">
-            <span className="text-[10px] font-mono text-sky-400 uppercase">Core Framework</span>
-            <h3 className="text-base font-bold text-white">Next.js 16</h3>
+            <span className="text-[10px] font-mono text-sky-400 uppercase">Full-Stack Framework</span>
+            <h3 className="text-base font-bold text-white">Next.js 16 &amp; React 19</h3>
             <p className="text-xs text-slate-400 leading-relaxed">
-              App Router architecture with React 19 server components, dynamic client hydrations, and responsive layout shells.
+              App Router UI workspaces paired with dynamic Route Handler APIs (/api/observations &amp; /api/nasa-search).
             </p>
           </div>
           <div className="p-4 rounded-lg bg-slate-950/80 border border-slate-800 space-y-2">
-            <span className="text-[10px] font-mono text-teal-400 uppercase">Language &amp; Types</span>
-            <h3 className="text-base font-bold text-white">TypeScript 5</h3>
+            <span className="text-[10px] font-mono text-teal-400 uppercase">Language &amp; Styling</span>
+            <h3 className="text-base font-bold text-white">TypeScript 5 &amp; Tailwind v4</h3>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Strictly typed telemetry, glacier geospatial records, satellite metadata catalogs, and simulation state types.
+              Strictly typed unified data store (lib/gmews-data.ts) and high-contrast tactical dark-mode design tokens.
             </p>
           </div>
           <div className="p-4 rounded-lg bg-slate-950/80 border border-slate-800 space-y-2">
-            <span className="text-[10px] font-mono text-purple-400 uppercase">Styling &amp; Design</span>
-            <h3 className="text-base font-bold text-white">Tailwind CSS v4</h3>
+            <span className="text-[10px] font-mono text-purple-400 uppercase">Earth Observation APIs</span>
+            <h3 className="text-base font-bold text-white">NASA Earthdata CMR</h3>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Next-generation CSS utility engine with dark-mode optimized high-contrast palettes for tactical operations.
+              Programmatic bounding-box &amp; date subsetting for Landsat 8, Landsat 9, ICESat-2 (ATL06), and MODIS.
             </p>
           </div>
           <div className="p-4 rounded-lg bg-slate-950/80 border border-slate-800 space-y-2">
-            <span className="text-[10px] font-mono text-emerald-400 uppercase">Visualization</span>
-            <h3 className="text-base font-bold text-white">Vector &amp; Canvas SVG</h3>
+            <span className="text-[10px] font-mono text-emerald-400 uppercase">Geospatial Analysis</span>
+            <h3 className="text-base font-bold text-white">NDSI / NDWI &amp; Vector SVG</h3>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Hardware-accelerated SVG interactive topographic maps, bathymetric gauges, and real-time dam-break hydrographs.
+              Snow/lake spectral index extraction, interactive before/after swipe maps, mass-balance charts, and GLOF hydrographs.
             </p>
           </div>
         </div>
