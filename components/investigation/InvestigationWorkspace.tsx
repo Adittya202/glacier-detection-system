@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
+import { SIACHEN_HISTORICAL_RECORDS } from "@/lib/gmews-data";
 
 interface TargetTriage {
   id: string;
@@ -123,9 +124,55 @@ export default function InvestigationWorkspace() {
   // Split Swipe Comparison Tool State
   const [comparisonMode, setComparisonMode] = useState<string>("split");
   const [splitPos, setSplitPos] = useState<number>(50);
+  const [isDraggingSplit, setIsDraggingSplit] = useState<boolean>(false);
+  const [beforeSnapId, setBeforeSnapId] = useState<string>("siachen-2021-07");
+  const [afterSnapId, setAfterSnapId] = useState<string>("siachen-2026-07");
 
-  // Spectral Mode State
+  // Spectral Mode & NDSI / NDWI Overlay Toggles
   const [spectralMode, setSpectralMode] = useState<string>("optical");
+  const [showNdsiOverlay, setShowNdsiOverlay] = useState<boolean>(true);
+  const [showNdwiOverlay, setShowNdwiOverlay] = useState<boolean>(true);
+
+  const beforeSnap = useMemo(
+    () =>
+      SIACHEN_HISTORICAL_RECORDS.find((r) => r.id === beforeSnapId) ??
+      SIACHEN_HISTORICAL_RECORDS[9],
+    [beforeSnapId]
+  );
+
+  const afterSnap = useMemo(
+    () =>
+      SIACHEN_HISTORICAL_RECORDS.find((r) => r.id === afterSnapId) ??
+      SIACHEN_HISTORICAL_RECORDS[SIACHEN_HISTORICAL_RECORDS.length - 1],
+    [afterSnapId]
+  );
+
+  const deltaGlacierAreaKm2 = afterSnap.glacierAreaKm2 - beforeSnap.glacierAreaKm2;
+  const deltaLakeAreaKm2 = afterSnap.glacialLakeAreaKm2 - beforeSnap.glacialLakeAreaKm2;
+  const deltaElevationM = afterSnap.meanSurfaceElevationM - beforeSnap.meanSurfaceElevationM;
+
+  // Direct pointer drag handler for before/after divider
+  useEffect(() => {
+    if (!isDraggingSplit) return;
+
+    const handlePointerMove = (e: PointerEvent) => {
+      if (!mapContainerRef.current) return;
+      const rect = mapContainerRef.current.getBoundingClientRect();
+      const pct = ((e.clientX - rect.left) / rect.width) * 100;
+      setSplitPos(Math.max(5, Math.min(95, pct)));
+    };
+
+    const handlePointerUp = () => {
+      setIsDraggingSplit(false);
+    };
+
+    window.addEventListener("pointermove", handlePointerMove);
+    window.addEventListener("pointerup", handlePointerUp);
+    return () => {
+      window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("pointerup", handlePointerUp);
+    };
+  }, [isDraggingSplit]);
 
   // Drawers collapse states
   const [isLeftDrawerOpen, setIsLeftDrawerOpen] = useState<boolean>(true);
@@ -266,6 +313,10 @@ export default function InvestigationWorkspace() {
 
   const getSpectralFilter = () => {
     switch (spectralMode) {
+      case "ndsi":
+        return "grayscale(65%) sepia(35%) hue-rotate(175deg) saturate(260%) contrast(140%)";
+      case "ndwi":
+        return "grayscale(50%) hue-rotate(120deg) saturate(240%) contrast(145%)";
       case "sar":
         return "grayscale(100%) contrast(175%) brightness(85%)";
       case "dem":
@@ -308,32 +359,66 @@ export default function InvestigationWorkspace() {
             transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
           }}
         >
-          {/* Base Layer */}
+          {/* Base Layer (After / Current Siachen Observation) */}
           <div
             className="absolute inset-0 w-full h-full bg-cover bg-center transition-all duration-500"
             style={{
-              backgroundImage: `url('/images/imja-lake-sat.jpg')`,
+              backgroundImage: `url('/images/glof-valley-sat.jpg')`,
               filter: getSpectralFilter(),
             }}
           />
 
-          {/* Split Swipe Comparison */}
+          {/* Split Swipe Comparison (Before Observation) */}
           {comparisonMode === "split" && (
             <div
-              className="absolute inset-0 overflow-hidden border-r-2 border-secondary shadow-[0_0_15px_rgba(78,222,163,0.5)] pointer-events-none"
+              className="absolute inset-0 overflow-hidden pointer-events-none"
               style={{ width: `${splitPos}%` }}
             >
               <div
-                className="absolute inset-0 w-full h-full bg-cover bg-center filter grayscale contrast-125"
+                className="absolute inset-0 w-full h-full bg-cover bg-center filter grayscale contrast-125 brightness-90"
                 style={{
                   width: `${mapContainerRef.current ? mapContainerRef.current.clientWidth : 1200}px`,
-                  backgroundImage: `url('/images/khumbu-sat.jpg')`,
+                  backgroundImage: `url('/images/glof-valley-sat.jpg')`,
                 }}
               />
-              <div className="absolute top-16 left-4 px-2 py-0.5 bg-surface-container-lowest/90 border border-outline-variant/50 text-secondary font-mono text-[9px] uppercase">
-                SIACHEN RADAR BASELINE: OCT 2021
+              <div className="absolute top-28 left-4 px-2.5 py-1 bg-slate-950/90 border border-sky-500/40 text-sky-300 font-mono text-[10px] uppercase rounded-md shadow-md">
+                BEFORE: {beforeSnap.label} ({beforeSnap.glacierAreaKm2.toFixed(1)} km²)
               </div>
             </div>
+          )}
+
+          {/* After Date Badge when Split Active */}
+          {comparisonMode === "split" && (
+            <div className="absolute top-28 right-4 px-2.5 py-1 bg-slate-950/90 border border-emerald-500/40 text-emerald-300 font-mono text-[10px] uppercase rounded-md shadow-md pointer-events-none">
+              AFTER: {afterSnap.label} ({afterSnap.glacierAreaKm2.toFixed(1)} km²)
+            </div>
+          )}
+
+          {/* NDSI & NDWI Spectral Mask Overlays */}
+          {(showNdsiOverlay || showNdwiOverlay) && (
+            <svg
+              className="absolute inset-0 w-full h-full pointer-events-none"
+              viewBox="0 0 1000 800"
+              preserveAspectRatio="xMidYMid slice"
+            >
+              {showNdsiOverlay && (
+                <path
+                  d="M250,90 C310,175 375,260 445,355 C515,445 570,530 615,650 L545,665 C490,550 435,465 360,375 C290,285 230,195 185,115 Z"
+                  fill="rgba(56, 189, 248, 0.16)"
+                  stroke="#38bdf8"
+                  strokeWidth="2"
+                  strokeDasharray="6 4"
+                />
+              )}
+              {showNdwiOverlay && (
+                <path
+                  d="M555,215 C605,200 655,222 664,258 C672,292 628,315 582,300 C545,288 530,235 555,215 Z"
+                  fill="rgba(16, 185, 129, 0.32)"
+                  stroke="#34d399"
+                  strokeWidth="2.5"
+                />
+              )}
+            </svg>
           )}
 
           <div className="absolute inset-0 bg-gradient-to-t from-surface-container-lowest via-transparent to-surface-container-lowest/80 pointer-events-none" />
@@ -625,14 +710,117 @@ export default function InvestigationWorkspace() {
           </div>
         )}
 
+        {/* DRAGGABLE BEFORE/AFTER DIVIDER LINE (Direct Pointer Drag on Viewport) */}
+        {comparisonMode === "split" && (
+          <div
+            role="slider"
+            aria-label="Before and after comparison divider"
+            aria-valuemin={5}
+            aria-valuemax={95}
+            aria-valuenow={Math.round(splitPos)}
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              setIsDraggingSplit(true);
+            }}
+            style={{ left: `${splitPos}%` }}
+            className="absolute top-0 bottom-0 z-30 -ml-3 w-6 cursor-ew-resize flex items-center justify-center group"
+            title="Drag left or right to compare Before & After Siachen observations"
+          >
+            <div className="w-0.5 h-full bg-emerald-400 shadow-[0_0_14px_rgba(52,211,153,0.85)]" />
+            <div className="absolute top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-slate-950/95 border-2 border-emerald-400 text-emerald-300 flex items-center justify-center shadow-xl group-hover:scale-110 transition-transform">
+              <span className="material-symbols-outlined text-[16px]">code</span>
+            </div>
+          </div>
+        )}
+
+        {/* BEFORE/AFTER DELTA READOUT & NDSI/NDWI OVERLAY CONTROLS */}
+        {comparisonMode === "split" && (
+          <div className="absolute top-16 left-1/2 -translate-x-1/2 z-20 flex flex-wrap items-center justify-center gap-2 px-3 py-1.5 rounded-xl bg-slate-950/90 backdrop-blur-xl border border-slate-700/80 shadow-xl text-[10px] font-mono">
+            <select
+              aria-label="Before observation date"
+              value={beforeSnapId}
+              onChange={(e) => setBeforeSnapId(e.target.value)}
+              onMouseDown={(e) => e.stopPropagation()}
+              className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-sky-300 focus:outline-none"
+            >
+              {SIACHEN_HISTORICAL_RECORDS.map((r) => (
+                <option key={r.id} value={r.id}>
+                  Before: {r.label}
+                </option>
+              ))}
+            </select>
+
+            <span className="text-slate-500">→</span>
+
+            <select
+              aria-label="After observation date"
+              value={afterSnapId}
+              onChange={(e) => setAfterSnapId(e.target.value)}
+              onMouseDown={(e) => e.stopPropagation()}
+              className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-emerald-300 focus:outline-none"
+            >
+              {SIACHEN_HISTORICAL_RECORDS.map((r) => (
+                <option key={r.id} value={r.id}>
+                  After: {r.label}
+                </option>
+              ))}
+            </select>
+
+            <div className="w-px h-4 bg-slate-700 hidden sm:block" />
+
+            <span className="text-amber-300">
+              ΔArea: {deltaGlacierAreaKm2 >= 0 ? "+" : ""}
+              {deltaGlacierAreaKm2.toFixed(1)} km²
+            </span>
+            <span className="text-rose-300">
+              ΔLake: {deltaLakeAreaKm2 >= 0 ? "+" : ""}
+              {deltaLakeAreaKm2.toFixed(2)} km²
+            </span>
+            <span className="text-sky-300">
+              ΔElev: {deltaElevationM >= 0 ? "+" : ""}
+              {deltaElevationM.toFixed(1)} m
+            </span>
+
+            <div className="w-px h-4 bg-slate-700 hidden sm:block" />
+
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                setShowNdsiOverlay((v) => !v);
+              }}
+              className={`px-2 py-0.5 rounded border transition-colors ${
+                showNdsiOverlay
+                  ? "bg-sky-500/20 text-sky-300 border-sky-500/40 font-semibold"
+                  : "bg-slate-900 text-slate-400 border-slate-700"
+              }`}
+            >
+              NDSI
+            </button>
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                setShowNdwiOverlay((v) => !v);
+              }}
+              className={`px-2 py-0.5 rounded border transition-colors ${
+                showNdwiOverlay
+                  ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40 font-semibold"
+                  : "bg-slate-900 text-slate-400 border-slate-700"
+              }`}
+            >
+              NDWI
+            </button>
+          </div>
+        )}
+
         {/* 3. MAP HUD TOP TOOLBAR */}
         <div className="absolute top-4 left-1/2 -translate-x-1/2 flex items-center gap-3 z-20 max-w-[95%]">
           <div className="flex items-center p-1 bg-surface-container/90 backdrop-blur-xl rounded-xl shadow-xl border border-outline-variant/30">
             {[
+              { id: "ndsi", label: "NDSI Snow", icon: "ac_unit" },
+              { id: "ndwi", label: "NDWI Lake", icon: "water_drop" },
               { id: "sar", label: "SAR Coherence", icon: "radar" },
               { id: "optical", label: "True Color", icon: "satellite" },
               { id: "dem", label: "Elevation DEM", icon: "terrain" },
-              { id: "insar", label: "InSAR Fringe", icon: "waves" },
               { id: "thermal", label: "Thermal IR", icon: "thermostat" },
             ].map((mode) => (
               <button
