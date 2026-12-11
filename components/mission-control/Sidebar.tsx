@@ -29,7 +29,7 @@ const NAV_ITEMS: NavItem[] = [
     badge: "1 High",
     badgeClass: "bg-rose-500/20 text-rose-300 font-medium",
   },
-  { id: "time-series", label: "Time Series", icon: "stacked_line_chart", href: "/#time-series" },
+  { id: "time-series", label: "Time Series", icon: "stacked_line_chart", href: "/time-series" },
   { id: "pipeline-jobs", label: "Pipeline Jobs", icon: "sync_alt", href: "/#pipeline" },
   { id: "data-sources", label: "Data Sources", icon: "dataset", href: "/#data-sources" },
   { id: "briefings", label: "Briefings", icon: "summarize", href: "/#briefings" },
