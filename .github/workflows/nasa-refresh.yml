@@ -1,0 +1,50 @@
+# Optional Free Scheduled Pipeline: Refresh Authentic NASA GeoTIFF (HLSL30) & HDF5 (ICESat-2 ATL06) Metrics
+# To enable:
+#   1. Add NASA_EARTHDATA_TOKEN in GitHub Repository Settings -> Secrets and variables -> Actions.
+#   2. Trigger manually via "Run workflow" or let it run semi-annually (Jan 20 & Jul 20).
+
+name: Refresh NASA Siachen Derived Dataset
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 3 20 1,7 *"
+
+permissions:
+  contents: write
+
+jobs:
+  process-nasa-siachen:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Download & Process Authentic NASA HLSL30 GeoTIFFs & ICESat-2 ATL06 HDF5
+        env:
+          NASA_EARTHDATA_TOKEN: ${{ secrets.NASA_EARTHDATA_TOKEN }}
+        run: node scripts/process-nasa-siachen.mjs
+
+      - name: Validate Scientific Measurement Bounds
+        run: node scripts/validate-scientific-measurements.mjs
+
+      - name: Commit updated derived dataset if changed
+        run: |
+          if [ -n "$(git status --porcelain data/nasa-derived-siachen.json)" ]; then
+            git config user.name "GMEWS NASA Pipeline Bot"
+            git config user.email "actions@users.noreply.github.com"
+            git add data/nasa-derived-siachen.json
+            git commit -m "data: refresh authentic NASA HLSL30 & ICESat-2 ATL06 derived measurements"
+            git push
+          else
+            echo "No changes to data/nasa-derived-siachen.json"
+          fi

@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import fs from "node:fs";
+import path from "node:path";
 import {
   GLACIER_REGIONS,
   MONITORED_SITES,
@@ -11,6 +13,17 @@ import {
   type NasaDatasetName,
   type RiskTier,
 } from "@/lib/gmews-data";
+import type { NasaDerivedSiachenDataset } from "@/lib/nasa-derived-types";
+
+function loadDerivedSiachenDataset(): NasaDerivedSiachenDataset | null {
+  try {
+    const p = path.resolve(process.cwd(), "data", "nasa-derived-siachen.json");
+    if (!fs.existsSync(p)) return null;
+    return JSON.parse(fs.readFileSync(p, "utf8")) as NasaDerivedSiachenDataset;
+  } catch {
+    return null;
+  }
+}
 
 export async function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl;
@@ -80,14 +93,16 @@ export async function GET(request: NextRequest) {
   }
 
   const provenanceObservations = buildProvenanceObservations(glacierId);
+  const nasaDerivedSiachen = loadDerivedSiachenDataset();
 
   return NextResponse.json({
     meta: {
       system: "GMEWS",
       team: "Team Poco",
       generatedAt: new Date().toISOString(),
-      provenanceNotice:
-        "Historical 2017–2024 figures are preserved as UNVERIFIED/SYNTHETIC demonstration baselines; 2025–2026 processed metrics are UNAVAILABLE pending authenticated raster/HDF5 extraction. Live NASA granule metadata is served by /api/nasa-search.",
+      provenanceNotice: nasaDerivedSiachen
+        ? "Authentic 2024–2026 Landsat HLSL30 GeoTIFF (NDSI/NDWI) & ICESat-2 ATL06 HDF5 measurements are provided in nasaDerivedSiachen. Legacy 2017–2024 presentation figures remain strictly separated as UNVERIFIED/SYNTHETIC."
+        : "Historical 2017–2024 figures are preserved as UNVERIFIED/SYNTHETIC demonstration baselines; 2025–2026 processed metrics are UNAVAILABLE pending authenticated raster/HDF5 extraction. Live NASA granule metadata is served by /api/nasa-search.",
       filters: {
         glacierId,
         season: season || "all",
@@ -114,5 +129,6 @@ export async function GET(request: NextRequest) {
     monitoredSites: filteredSiteEvaluations,
     historicalSnapshots,
     provenanceObservations,
+    nasaDerivedSiachen,
   });
 }

@@ -29,6 +29,12 @@ interface SystemStatusData {
   latestAcquisitionDate: string | null;
   totalVerifiedGranules: number;
   authConfigured: boolean;
+  capabilities?: {
+    cmrMetadataDiscovery?: string;
+    publicBrowseImagery?: string;
+    rawScienceFileDownloads?: string;
+    automatedRasterExtraction?: string;
+  };
   collections: CollectionProbe[];
 }
 
@@ -167,11 +173,18 @@ export function PipelineJobsWorkspace() {
     },
     {
       id: "stage-worker",
-      name: "Automated Cloud Raster & ATL06 HDF5 Processing Worker",
-      source: "External Python GIS Worker (rasterio / h5py / GDAL)",
-      status: "NOT DEPLOYED (ROADMAP)",
-      operational: false,
-      detail: "100–150 MB HDF5/GeoTIFF processing cannot safely run inside Vercel serverless functions; requires external worker + token to populate 2025–2026 area/elevation metrics.",
+      name: "GeoTIFF (HLSL30) & HDF5 (ICESat-2 ATL06) Processing Pipeline",
+      source: "scripts/process-nasa-siachen.mjs (geotiff + h5wasm + proj4) & GitHub Actions",
+      status:
+        statusData?.capabilities?.automatedRasterExtraction === "DERIVED_DATASET_AVAILABLE"
+          ? "DERIVED DATA AVAILABLE (/api/nasa-derived)"
+          : "READY TO RUN (LOCAL / GH ACTIONS)",
+      operational:
+        statusData?.capabilities?.automatedRasterExtraction === "DERIVED_DATASET_AVAILABLE",
+      detail:
+        statusData?.capabilities?.automatedRasterExtraction === "DERIVED_DATASET_AVAILABLE"
+          ? "Authentic 2024–2026 Landsat HLSL30 GeoTIFF (Fmask + NDSI/NDWI) and ICESat-2 ATL06 HDF5 transects processed and served via /api/nasa-derived & /time-series."
+          : "Run `node scripts/process-nasa-siachen.mjs` locally or via GitHub Actions with NASA_EARTHDATA_TOKEN to generate data/nasa-derived-siachen.json.",
     },
   ];
 

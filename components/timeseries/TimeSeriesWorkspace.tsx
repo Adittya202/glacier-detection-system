@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo, useEffect, useCallback } from "react";
 import Link from "next/link";
+import { NasaDerivedSection } from "./NasaDerivedSection";
 import {
   GLACIER_REGIONS,
   RISK_TIER_DEFINITIONS,
@@ -259,6 +260,9 @@ export default function TimeSeriesWorkspace() {
           </Link>
         </div>
       </section>
+
+      {/* SECTION 0: AUTHENTIC PROCESSED NASA GEOTIFF (HLSL30) & HDF5 (ICESAT-2 ATL06) */}
+      <NasaDerivedSection />
 
       {/* SECTION 1: 6-MONTH INTERVAL COMPARISON */}
       <section className="rounded-xl bg-slate-900/70 border border-slate-800 p-5 space-y-5 shadow-lg">

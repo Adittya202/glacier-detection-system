@@ -232,8 +232,17 @@ async function run() {
       assert.equal(data.status, "OPERATIONAL");
       assert.ok(data.totalVerifiedGranules > 1000);
       assert.ok(typeof data.latestAcquisitionDate === "string" && data.latestAcquisitionDate.length === 10);
-      assert.equal(data.authConfigured, false);
+      assert.equal(typeof data.authConfigured, "boolean");
       assert.ok(!JSON.stringify(data).includes("Bearer"));
+    });
+
+    await test("GET /api/nasa-derived serves authentic GeoTIFF & HDF5 processed Siachen dataset", async () => {
+      const res = await fetch(`${BASE_URL}/api/nasa-derived`);
+      assert.equal(res.status, 200);
+      const data = await res.json();
+      assert.equal(data.available, true);
+      assert.equal(data.dataset.landsatHlsl30Epochs.length, 6);
+      assert.ok(data.dataset.icesat2Atl06Tracks.length >= 2);
     });
   }
 

@@ -1,0 +1,838 @@
+{
+  "generatedAt": "2026-12-13T08:30:34.445Z",
+  "processor": "scripts/process-nasa-siachen.mjs (geotiff + h5wasm + proj4)",
+  "region": {
+    "id": "siachen",
+    "name": "Siachen Glacier Monitoring Bounding Box",
+    "bbox": "76.75,35.15,77.45,35.75",
+    "crs": "EPSG:32643 (UTM Zone 43N)",
+    "totalBboxAreaKm2": 4417.43
+  },
+  "landsatHlsl30Epochs": [
+    {
+      "id": "siachen-2024-01",
+      "label": "Jan 2024",
+      "year": 2024,
+      "season": "January",
+      "collectionId": "C2021957657-LPCLOUD",
+      "crs": "EPSG:32643 (UTM Zone 43N, 30m x 30m = 900 m²/pixel)",
+      "bbox": "76.75,35.15,77.45,35.75",
+      "totalBboxAreaKm2": 4417.43,
+      "clearAreaKm2": 129.33,
+      "clearSkyCoveragePct": 2.9,
+      "cloudMaskedAreaKm2": 4130.68,
+      "cloudMaskedPct": 93.5,
+      "nodataPixels": 174915,
+      "snowIceAreaKm2": 84.85,
+      "snowIceFractionOfClearPct": 65.61,
+      "openWaterAreaKm2": 3.61,
+      "meanClearNdsi": 0.5016,
+      "meanClearNdwi": -0.0235,
+      "granulesUsed": [
+        {
+          "granuleId": "G2825568395-LPCLOUD",
+          "title": "HLS.L30.T43SFV.2023359T052933.v2.0",
+          "mgrsTile": "T43SFV",
+          "acquisitionDate": "2023-12-25",
+          "cloudCoverPct": 87,
+          "clearPixelsContributed": 122277,
+          "bandFilesProcessed": [
+            "B03.tif",
+            "B05.tif",
+            "B06.tif",
+            "Fmask.tif"
+          ]
+        },
+        {
+          "granuleId": "G2832275360-LPCLOUD",
+          "title": "HLS.L30.T43SFV.2024002T052919.v2.0",
+          "mgrsTile": "T43SFV",
+          "acquisitionDate": "2024-01-02",
+          "cloudCoverPct": 88,
+          "clearPixelsContributed": 5466,
+          "bandFilesProcessed": [
+            "B03.tif",
+            "B05.tif",
+            "B06.tif",
+            "Fmask.tif"
+          ]
+        },
+        {
+          "granuleId": "G2834364933-LPCLOUD",
+          "title": "HLS.L30.T43SGV.2024010T052929.v2.0",
+          "mgrsTile": "T43SGV",
+          "acquisitionDate": "2024-01-10",
+          "cloudCoverPct": 89,
+          "clearPixelsContributed": 6452,
+          "bandFilesProcessed": [
+            "B03.tif",
+            "B05.tif",
+            "B06.tif",
+            "Fmask.tif"
+          ]
+        },
+        {
+          "granuleId": "G2825566535-LPCLOUD",
+          "title": "HLS.L30.T43SGV.2023359T052933.v2.0",
+          "mgrsTile": "T43SGV",
+          "acquisitionDate": "2023-12-25",
+          "cloudCoverPct": 96,
+          "clearPixelsContributed": 32,
+          "bandFilesProcessed": [
+            "B03.tif",
+            "B05.tif",
+            "B06.tif",
+            "Fmask.tif"
+          ]
+        },
+        {
+          "granuleId": "G2835022980-LPCLOUD",
+          "title": "HLS.L30.T43SFU.2024011T052333.v2.0",
+          "mgrsTile": "T43SFU",
+          "acquisitionDate": "2024-01-11",
+          "cloudCoverPct": 62,
+          "clearPixelsContributed": 6734,
+          "bandFilesProcessed": [
+            "B03.tif",
+            "B05.tif",
+            "B06.tif",
+            "Fmask.tif"
+          ]
+        },
+        {
+          "granuleId": "G2834366964-LPCLOUD",
+          "title": "HLS.L30.T43SFU.2024010T052929.v2.0",
+          "mgrsTile": "T43SFU",
+          "acquisitionDate": "2024-01-10",
+          "cloudCoverPct": 62,
+          "clearPixelsContributed": 248,
+          "bandFilesProcessed": [
+            "B03.tif",
+            "B05.tif",
+            "B06.tif",
+            "Fmask.tif"
+          ]
+        },
+        {
+          "granuleId": "G2834363531-LPCLOUD",
+          "title": "HLS.L30.T43SGU.2024010T052929.v2.0",
+          "mgrsTile": "T43SGU",
+          "acquisitionDate": "2024-01-10",
+          "cloudCoverPct": 76,
+          "clearPixelsContributed": 0,
+          "bandFilesProcessed": [
+            "B03.tif",
+            "B05.tif",
+            "B06.tif",
+            "Fmask.tif"
+          ]
+        },
+        {
+          "granuleId": "G2832235275-LPCLOUD",
+          "title": "HLS.L30.T43SGU.2024003T052341.v2.0",
+          "mgrsTile": "T43SGU",
+          "acquisitionDate": "2024-01-03",
+          "cloudCoverPct": 80,
+          "clearPixelsContributed": 2491,
+          "bandFilesProcessed": [
+            "B03.tif",
+            "B05.tif",
+            "B06.tif",
+            "Fmask.tif"
+          ]
+        }
+      ],
+      "dataType": "DERIVED",
+      "processingMethod": "HLSL30 v2.0 30m UTM43N mosaic clipped to Siachen bbox (76.75..77.45E, 35.15..35.75N); Fmask cloud/shadow bits 1-3 masked; NDSI=(B03-B06)/(B03+B06)>0.40 & NIR>0.11 for snow/ice; McFeeters NDWI=(B03-B05)/(B03+B05)>0.30 & SWIR1<0.10 for open water.",
+      "scientificCaveats": [
+        "snowIceAreaKm2 measures clear-sky snow & clean ice across the full rectangular 76.75..77.45E, 35.15..35.75N bounding box (not clipped to a single RGI glacier outline).",
+        "Winter (January) snow/ice area includes seasonal snowpack on surrounding slopes; July better reflects perennial glacier ice, though debris-covered tongues are under-detected by optical NDSI.",
+        "openWaterAreaKm2 represents optical water candidates at 30m resolution and may include braided river channels or shadowed wet surfaces alongside proglacial lakes."
+      ]
+    },
+    {
+      "id": "siachen-2024-07",
+      "label": "Jul 2024",
+      "year": 2024,
+      "season": "July",
+      "collectionId": "C2021957657-LPCLOUD",
+      "crs": "EPSG:32643 (UTM Zone 43N, 30m x 30m = 900 m²/pixel)",
+      "bbox": "76.75,35.15,77.45,35.75",
+      "totalBboxAreaKm2": 4417.43,
+      "clearAreaKm2": 1459.42,
+      "clearSkyCoveragePct": 33,
+      "cloudMaskedAreaKm2": 430.9,
+      "cloudMaskedPct": 9.8,
+      "nodataPixels": 2807901,
+      "snowIceAreaKm2": 761.72,
+      "snowIceFractionOfClearPct": 52.19,
+      "openWaterAreaKm2": 0.78,
+      "meanClearNdsi": 0.3802,
+      "meanClearNdwi": -0.0371,
+      "granulesUsed": [
+        {
+          "granuleId": "G3196848052-LPCLOUD",
+          "title": "HLS.L30.T43SGU.2024226T052851.v2.0",
+          "mgrsTile": "T43SGU",
+          "acquisitionDate": "2024-08-13",
+          "cloudCoverPct": 10,
+          "clearPixelsContributed": 170015,
+          "bandFilesProcessed": [
+            "B03.tif",
+            "B05.tif",
+            "B06.tif",
+            "Fmask.tif"
+          ]
+        },
+        {
+          "granuleId": "G3197833389-LPCLOUD",
+          "title": "HLS.L30.T43SFU.2024227T052301.v2.0",
+          "mgrsTile": "T43SFU",
+          "acquisitionDate": "2024-08-14",
+          "cloudCoverPct": 5,
+          "clearPixelsContributed": 84984,
+          "bandFilesProcessed": [
+            "B03.tif",
+            "B05.tif",
+            "B06.tif",
+            "Fmask.tif"
+          ]
+        },
+        {
+          "granuleId": "G3197831374-LPCLOUD",
+          "title": "HLS.L30.T43SFV.2024227T052237.v2.0",
+          "mgrsTile": "T43SFV",
+          "acquisitionDate": "2024-08-14",
+          "cloudCoverPct": 13,
+          "clearPixelsContributed": 695440,
+          "bandFilesProcessed": [
+            "B03.tif",
+            "B05.tif",
+            "B06.tif",
+            "Fmask.tif"
+          ]
+        },
+        {
+          "granuleId": "G3197839192-LPCLOUD",
+          "title": "HLS.L30.T43SGV.2024227T052237.v2.0",
+          "mgrsTile": "T43SGV",
+          "acquisitionDate": "2024-08-14",
+          "cloudCoverPct": 3,
+          "clearPixelsContributed": 671137,
+          "bandFilesProcessed": [
+            "B03.tif",
+            "B05.tif",
+            "B06.tif",
+            "Fmask.tif"
+          ]
+        }
+      ],
+      "dataType": "DERIVED",
+      "processingMethod": "HLSL30 v2.0 30m UTM43N mosaic clipped to Siachen bbox (76.75..77.45E, 35.15..35.75N); Fmask cloud/shadow bits 1-3 masked; NDSI=(B03-B06)/(B03+B06)>0.40 & NIR>0.11 for snow/ice; McFeeters NDWI=(B03-B05)/(B03+B05)>0.30 & SWIR1<0.10 for open water.",
+      "scientificCaveats": [
+        "snowIceAreaKm2 measures clear-sky snow & clean ice across the full rectangular 76.75..77.45E, 35.15..35.75N bounding box (not clipped to a single RGI glacier outline).",
+        "Winter (January) snow/ice area includes seasonal snowpack on surrounding slopes; July better reflects perennial glacier ice, though debris-covered tongues are under-detected by optical NDSI.",
+        "openWaterAreaKm2 represents optical water candidates at 30m resolution and may include braided river channels or shadowed wet surfaces alongside proglacial lakes."
+      ]
+    },
+    {
+      "id": "siachen-2025-01",
+      "label": "Jan 2025",
+      "year": 2025,
+      "season": "January",
+      "collectionId": "C2021957657-LPCLOUD",
+      "crs": "EPSG:32643 (UTM Zone 43N, 30m x 30m = 900 m²/pixel)",
+      "bbox": "76.75,35.15,77.45,35.75",
+      "totalBboxAreaKm2": 4417.43,
+      "clearAreaKm2": 114.18,
+      "clearSkyCoveragePct": 2.6,
+      "cloudMaskedAreaKm2": 4228.56,
+      "cloudMaskedPct": 95.7,
+      "nodataPixels": 82983,
+      "snowIceAreaKm2": 92.6,
+      "snowIceFractionOfClearPct": 81.09,
+      "openWaterAreaKm2": 2,
+      "meanClearNdsi": 0.7166,
+      "meanClearNdwi": 0.0174,
+      "granulesUsed": [
+        {
+          "granuleId": "G3362699744-LPCLOUD",
+          "title": "HLS.L30.T43SFU.2024362T052923.v2.0",
+          "mgrsTile": "T43SFU",
+          "acquisitionDate": "2024-12-27",
+          "cloudCoverPct": 65,
+          "clearPixelsContributed": 3118,
+          "bandFilesProcessed": [
+            "B03.tif",
+            "B05.tif",
+            "B06.tif",
+            "Fmask.tif"
+          ]
+        },
+        {
+          "granuleId": "G3369829939-LPCLOUD",
+          "title": "HLS.L30.T43SFU.2025013T052332.v2.0",
+          "mgrsTile": "T43SFU",
+          "acquisitionDate": "2025-01-13",
+          "cloudCoverPct": 76,
+          "clearPixelsContributed": 6605,
+          "bandFilesProcessed": [
+            "B03.tif",
+            "B05.tif",
+            "B06.tif",
+            "Fmask.tif"
+          ]
+        },
+        {
+          "granuleId": "G3362697893-LPCLOUD",
+          "title": "HLS.L30.T43SGU.2024362T052923.v2.0",
+          "mgrsTile": "T43SGU",
+          "acquisitionDate": "2024-12-27",
+          "cloudCoverPct": 84,
+          "clearPixelsContributed": 0,
+          "bandFilesProcessed": [
+            "B03.tif",
+            "B05.tif",
+            "B06.tif",
+            "Fmask.tif"
+          ]
+        },
+        {
+          "granuleId": "G3368916337-LPCLOUD",
+          "title": "HLS.L30.T43SFV.2025012T052922.v2.0",
+          "mgrsTile": "T43SFV",
+          "acquisitionDate": "2025-01-12",
+          "cloudCoverPct": 88,
+          "clearPixelsContributed": 49370,
+          "bandFilesProcessed": [
+            "B03.tif",
+            "B05.tif",
+            "B06.tif",
+            "Fmask.tif"
+          ]
+        },
+        {
+          "granuleId": "G3369829425-LPCLOUD",
+          "title": "HLS.L30.T43SFV.2025013T052308.v2.0",
+          "mgrsTile": "T43SFV",
+          "acquisitionDate": "2025-01-13",
+          "cloudCoverPct": 90,
+          "clearPixelsContributed": 67769,
+          "bandFilesProcessed": [
+            "B03.tif",
+            "B05.tif",
+            "B06.tif",
+            "Fmask.tif"
+          ]
+        },
+        {
+          "granuleId": "G3386226321-LPCLOUD",
+          "title": "HLS.L30.T43SGV.2025028T052920.v2.0",
+          "mgrsTile": "T43SGV",
+          "acquisitionDate": "2025-01-28",
+          "cloudCoverPct": 90,
+          "clearPixelsContributed": 0,
+          "bandFilesProcessed": [
+            "B03.tif",
+            "B05.tif",
+            "B06.tif",
+            "Fmask.tif"
+          ]
+        },
+        {
+          "granuleId": "G3368915025-LPCLOUD",
+          "title": "HLS.L30.T43SGV.2025012T052922.v2.0",
+          "mgrsTile": "T43SGV",
+          "acquisitionDate": "2025-01-12",
+          "cloudCoverPct": 90,
+          "clearPixelsContributed": 9,
+          "bandFilesProcessed": [
+            "B03.tif",
+            "B05.tif",
+            "B06.tif",
+            "Fmask.tif"
+          ]
+        }
+      ],
+      "dataType": "DERIVED",
+      "processingMethod": "HLSL30 v2.0 30m UTM43N mosaic clipped to Siachen bbox (76.75..77.45E, 35.15..35.75N); Fmask cloud/shadow bits 1-3 masked; NDSI=(B03-B06)/(B03+B06)>0.40 & NIR>0.11 for snow/ice; McFeeters NDWI=(B03-B05)/(B03+B05)>0.30 & SWIR1<0.10 for open water.",
+      "scientificCaveats": [
+        "snowIceAreaKm2 measures clear-sky snow & clean ice across the full rectangular 76.75..77.45E, 35.15..35.75N bounding box (not clipped to a single RGI glacier outline).",
+        "Winter (January) snow/ice area includes seasonal snowpack on surrounding slopes; July better reflects perennial glacier ice, though debris-covered tongues are under-detected by optical NDSI.",
+        "openWaterAreaKm2 represents optical water candidates at 30m resolution and may include braided river channels or shadowed wet surfaces alongside proglacial lakes."
+      ]
+    },
+    {
+      "id": "siachen-2025-07",
+      "label": "Jul 2025",
+      "year": 2025,
+      "season": "July",
+      "collectionId": "C2021957657-LPCLOUD",
+      "crs": "EPSG:32643 (UTM Zone 43N, 30m x 30m = 900 m²/pixel)",
+      "bbox": "76.75,35.15,77.45,35.75",
+      "totalBboxAreaKm2": 4417.43,
+      "clearAreaKm2": 2634.22,
+      "clearSkyCoveragePct": 59.6,
+      "cloudMaskedAreaKm2": 1416.77,
+      "cloudMaskedPct": 32.1,
+      "nodataPixels": 407145,
+      "snowIceAreaKm2": 1802,
+      "snowIceFractionOfClearPct": 68.41,
+      "openWaterAreaKm2": 0.59,
+      "meanClearNdsi": 0.5606,
+      "meanClearNdwi": 0.0181,
+      "granulesUsed": [
+        {
+          "granuleId": "G3578072780-LPCLOUD",
+          "title": "HLS.L30.T43SFU.2025172T052851.v2.0",
+          "mgrsTile": "T43SFU",
+          "acquisitionDate": "2025-06-21",
+          "cloudCoverPct": 7,
+          "clearPixelsContributed": 313418,
+          "bandFilesProcessed": [
+            "B03.tif",
+            "B05.tif",
+            "B06.tif",
+            "Fmask.tif"
+          ]
+        },
+        {
+          "granuleId": "G3578032209-LPCLOUD",
+          "title": "HLS.L30.T43SGU.2025172T052851.v2.0",
+          "mgrsTile": "T43SGU",
+          "acquisitionDate": "2025-06-21",
+          "cloudCoverPct": 14,
+          "clearPixelsContributed": 84334,
+          "bandFilesProcessed": [
+            "B03.tif",
+            "B05.tif",
+            "B06.tif",
+            "Fmask.tif"
+          ]
+        },
+        {
+          "granuleId": "G3578047598-LPCLOUD",
+          "title": "HLS.L30.T43SFV.2025172T052851.v2.0",
+          "mgrsTile": "T43SFV",
+          "acquisitionDate": "2025-06-21",
+          "cloudCoverPct": 13,
+          "clearPixelsContributed": 1996202,
+          "bandFilesProcessed": [
+            "B03.tif",
+            "B05.tif",
+            "B06.tif",
+            "Fmask.tif"
+          ]
+        },
+        {
+          "granuleId": "G3578476988-LPCLOUD",
+          "title": "HLS.L30.T43SGV.2025172T052851.v2.0",
+          "mgrsTile": "T43SGV",
+          "acquisitionDate": "2025-06-21",
+          "cloudCoverPct": 11,
+          "clearPixelsContributed": 532962,
+          "bandFilesProcessed": [
+            "B03.tif",
+            "B05.tif",
+            "B06.tif",
+            "Fmask.tif"
+          ]
+        }
+      ],
+      "dataType": "DERIVED",
+      "processingMethod": "HLSL30 v2.0 30m UTM43N mosaic clipped to Siachen bbox (76.75..77.45E, 35.15..35.75N); Fmask cloud/shadow bits 1-3 masked; NDSI=(B03-B06)/(B03+B06)>0.40 & NIR>0.11 for snow/ice; McFeeters NDWI=(B03-B05)/(B03+B05)>0.30 & SWIR1<0.10 for open water.",
+      "scientificCaveats": [
+        "snowIceAreaKm2 measures clear-sky snow & clean ice across the full rectangular 76.75..77.45E, 35.15..35.75N bounding box (not clipped to a single RGI glacier outline).",
+        "Winter (January) snow/ice area includes seasonal snowpack on surrounding slopes; July better reflects perennial glacier ice, though debris-covered tongues are under-detected by optical NDSI.",
+        "openWaterAreaKm2 represents optical water candidates at 30m resolution and may include braided river channels or shadowed wet surfaces alongside proglacial lakes."
+      ]
+    },
+    {
+      "id": "siachen-2026-01",
+      "label": "Jan 2026",
+      "year": 2026,
+      "season": "January",
+      "collectionId": "C2021957657-LPCLOUD",
+      "crs": "EPSG:32643 (UTM Zone 43N, 30m x 30m = 900 m²/pixel)",
+      "bbox": "76.75,35.15,77.45,35.75",
+      "totalBboxAreaKm2": 4417.43,
+      "clearAreaKm2": 132.49,
+      "clearSkyCoveragePct": 3,
+      "cloudMaskedAreaKm2": 4222.74,
+      "cloudMaskedPct": 95.6,
+      "nodataPixels": 69106,
+      "snowIceAreaKm2": 100.74,
+      "snowIceFractionOfClearPct": 76.04,
+      "openWaterAreaKm2": 0.57,
+      "meanClearNdsi": 0.6087,
+      "meanClearNdwi": 0.0131,
+      "granulesUsed": [
+        {
+          "granuleId": "G4046038914-LPCLOUD",
+          "title": "HLS.L30.T43SFU.2026047T052923.v2.0",
+          "mgrsTile": "T43SFU",
+          "acquisitionDate": "2026-02-16",
+          "cloudCoverPct": 62,
+          "clearPixelsContributed": 17875,
+          "bandFilesProcessed": [
+            "B03.tif",
+            "B05.tif",
+            "B06.tif",
+            "Fmask.tif"
+          ]
+        },
+        {
+          "granuleId": "G4013933935-LPCLOUD",
+          "title": "HLS.L30.T43SFU.2026039T052915.v2.0",
+          "mgrsTile": "T43SFU",
+          "acquisitionDate": "2026-02-08",
+          "cloudCoverPct": 76,
+          "clearPixelsContributed": 11492,
+          "bandFilesProcessed": [
+            "B03.tif",
+            "B05.tif",
+            "B06.tif",
+            "Fmask.tif"
+          ]
+        },
+        {
+          "granuleId": "G4045979245-LPCLOUD",
+          "title": "HLS.L30.T43SGU.2026047T052923.v2.0",
+          "mgrsTile": "T43SGU",
+          "acquisitionDate": "2026-02-16",
+          "cloudCoverPct": 79,
+          "clearPixelsContributed": 0,
+          "bandFilesProcessed": [
+            "B03.tif",
+            "B05.tif",
+            "B06.tif",
+            "Fmask.tif"
+          ]
+        },
+        {
+          "granuleId": "G3932755717-LPCLOUD",
+          "title": "HLS.L30.T43SGU.2025357T052351.v2.0",
+          "mgrsTile": "T43SGU",
+          "acquisitionDate": "2025-12-23",
+          "cloudCoverPct": 84,
+          "clearPixelsContributed": 3477,
+          "bandFilesProcessed": [
+            "B03.tif",
+            "B05.tif",
+            "B06.tif",
+            "Fmask.tif"
+          ]
+        },
+        {
+          "granuleId": "G4045979311-LPCLOUD",
+          "title": "HLS.L30.T43SGV.2026048T052303.v2.0",
+          "mgrsTile": "T43SGV",
+          "acquisitionDate": "2026-02-17",
+          "cloudCoverPct": 68,
+          "clearPixelsContributed": 29062,
+          "bandFilesProcessed": [
+            "B03.tif",
+            "B05.tif",
+            "B06.tif",
+            "Fmask.tif"
+          ]
+        },
+        {
+          "granuleId": "G4046041863-LPCLOUD",
+          "title": "HLS.L30.T43SFV.2026047T052923.v2.0",
+          "mgrsTile": "T43SFV",
+          "acquisitionDate": "2026-02-16",
+          "cloudCoverPct": 87,
+          "clearPixelsContributed": 10659,
+          "bandFilesProcessed": [
+            "B03.tif",
+            "B05.tif",
+            "B06.tif",
+            "Fmask.tif"
+          ]
+        },
+        {
+          "granuleId": "G4045985718-LPCLOUD",
+          "title": "HLS.L30.T43SFV.2026048T052303.v2.0",
+          "mgrsTile": "T43SFV",
+          "acquisitionDate": "2026-02-17",
+          "cloudCoverPct": 88,
+          "clearPixelsContributed": 74648,
+          "bandFilesProcessed": [
+            "B03.tif",
+            "B05.tif",
+            "B06.tif",
+            "Fmask.tif"
+          ]
+        }
+      ],
+      "dataType": "DERIVED",
+      "processingMethod": "HLSL30 v2.0 30m UTM43N mosaic clipped to Siachen bbox (76.75..77.45E, 35.15..35.75N); Fmask cloud/shadow bits 1-3 masked; NDSI=(B03-B06)/(B03+B06)>0.40 & NIR>0.11 for snow/ice; McFeeters NDWI=(B03-B05)/(B03+B05)>0.30 & SWIR1<0.10 for open water.",
+      "scientificCaveats": [
+        "snowIceAreaKm2 measures clear-sky snow & clean ice across the full rectangular 76.75..77.45E, 35.15..35.75N bounding box (not clipped to a single RGI glacier outline).",
+        "Winter (January) snow/ice area includes seasonal snowpack on surrounding slopes; July better reflects perennial glacier ice, though debris-covered tongues are under-detected by optical NDSI.",
+        "openWaterAreaKm2 represents optical water candidates at 30m resolution and may include braided river channels or shadowed wet surfaces alongside proglacial lakes."
+      ]
+    },
+    {
+      "id": "siachen-2026-07",
+      "label": "Jul 2026",
+      "year": 2026,
+      "season": "July",
+      "collectionId": "C2021957657-LPCLOUD",
+      "crs": "EPSG:32643 (UTM Zone 43N, 30m x 30m = 900 m²/pixel)",
+      "bbox": "76.75,35.15,77.45,35.75",
+      "totalBboxAreaKm2": 4417.43,
+      "clearAreaKm2": 4051.37,
+      "clearSkyCoveragePct": 91.7,
+      "cloudMaskedAreaKm2": 54.46,
+      "cloudMaskedPct": 1.2,
+      "nodataPixels": 346216,
+      "snowIceAreaKm2": 2991.11,
+      "snowIceFractionOfClearPct": 73.83,
+      "openWaterAreaKm2": 1.12,
+      "meanClearNdsi": 0.6085,
+      "meanClearNdwi": 0.0326,
+      "granulesUsed": [
+        {
+          "granuleId": "G4229518267-LPCLOUD",
+          "title": "HLS.L30.T43SFU.2026175T052840.v2.0",
+          "mgrsTile": "T43SFU",
+          "acquisitionDate": "2026-06-24",
+          "cloudCoverPct": 0,
+          "clearPixelsContributed": 474803,
+          "bandFilesProcessed": [
+            "B03.tif",
+            "B05.tif",
+            "B06.tif",
+            "Fmask.tif"
+          ]
+        },
+        {
+          "granuleId": "G4253171585-LPCLOUD",
+          "title": "HLS.L30.T43SGU.2026199T052840.v2.0",
+          "mgrsTile": "T43SGU",
+          "acquisitionDate": "2026-07-18",
+          "cloudCoverPct": 0,
+          "clearPixelsContributed": 127034,
+          "bandFilesProcessed": [
+            "B03.tif",
+            "B05.tif",
+            "B06.tif",
+            "Fmask.tif"
+          ]
+        },
+        {
+          "granuleId": "G4253173340-LPCLOUD",
+          "title": "HLS.L30.T43SGV.2026199T052840.v2.0",
+          "mgrsTile": "T43SGV",
+          "acquisitionDate": "2026-07-18",
+          "cloudCoverPct": 0,
+          "clearPixelsContributed": 1278629,
+          "bandFilesProcessed": [
+            "B03.tif",
+            "B05.tif",
+            "B06.tif",
+            "Fmask.tif"
+          ]
+        },
+        {
+          "granuleId": "G4229521285-LPCLOUD",
+          "title": "HLS.L30.T43SFV.2026175T052840.v2.0",
+          "mgrsTile": "T43SFV",
+          "acquisitionDate": "2026-06-24",
+          "cloudCoverPct": 1,
+          "clearPixelsContributed": 2621059,
+          "bandFilesProcessed": [
+            "B03.tif",
+            "B05.tif",
+            "B06.tif",
+            "Fmask.tif"
+          ]
+        }
+      ],
+      "dataType": "DERIVED",
+      "processingMethod": "HLSL30 v2.0 30m UTM43N mosaic clipped to Siachen bbox (76.75..77.45E, 35.15..35.75N); Fmask cloud/shadow bits 1-3 masked; NDSI=(B03-B06)/(B03+B06)>0.40 & NIR>0.11 for snow/ice; McFeeters NDWI=(B03-B05)/(B03+B05)>0.30 & SWIR1<0.10 for open water.",
+      "scientificCaveats": [
+        "snowIceAreaKm2 measures clear-sky snow & clean ice across the full rectangular 76.75..77.45E, 35.15..35.75N bounding box (not clipped to a single RGI glacier outline).",
+        "Winter (January) snow/ice area includes seasonal snowpack on surrounding slopes; July better reflects perennial glacier ice, though debris-covered tongues are under-detected by optical NDSI.",
+        "openWaterAreaKm2 represents optical water candidates at 30m resolution and may include braided river channels or shadowed wet surfaces alongside proglacial lakes."
+      ]
+    }
+  ],
+  "icesat2Atl06Tracks": [
+    {
+      "granuleId": "G3633580750-NSIDC_CPRD",
+      "title": "ATL06_20240328111042_01502302_007_01.h5",
+      "collectionId": "C3564876127-NSIDC_CPRD",
+      "acquisitionDate": "2024-03-28",
+      "rgt": "0150",
+      "cycle": 23,
+      "granuleSizeMb": 64,
+      "totalSegmentsInBbox": 2922,
+      "validQualitySegments": 1444,
+      "qualityPassRatePct": 49.4,
+      "beamsWithData": [
+        "gt1l",
+        "gt1r",
+        "gt2l",
+        "gt2r",
+        "gt3l",
+        "gt3r"
+      ],
+      "beamCounts": {
+        "gt1l": 61,
+        "gt1r": 264,
+        "gt2l": 58,
+        "gt2r": 175,
+        "gt3l": 263,
+        "gt3r": 623
+      },
+      "meanHeightWgs84M": 5187.84,
+      "medianHeightWgs84M": 5264,
+      "p10HeightM": 4798.65,
+      "p90HeightM": 5576.92,
+      "minHeightM": 3548.61,
+      "maxHeightM": 6895.19,
+      "meanUncertaintySigmaM": 0.319,
+      "latRange": [
+        35.16,
+        35.75
+      ],
+      "lonRange": [
+        76.7732,
+        76.8724
+      ],
+      "dataType": "NASA_OBSERVED",
+      "processingMethod": "Direct HDF5 parsing via h5wasm (libhdf5) of ATL06 V007 /gt{1..3}{l,r}/land_ice_segments; filtered strictly to Siachen bbox (35.15..35.75N, 76.75..77.45E), atl06_quality_summary==0, h_li in [2500,8200]m, h_li_sigma<=5m."
+    },
+    {
+      "granuleId": "G4408515432-NSIDC_CPRD",
+      "title": "ATL06_20260922154753_01503302_007_01.h5_HqVmDaBF",
+      "collectionId": "C3564876127-NSIDC_CPRD",
+      "acquisitionDate": "2026-09-22",
+      "rgt": "0150",
+      "cycle": 33,
+      "granuleSizeMb": 152,
+      "totalSegmentsInBbox": 7777,
+      "validQualitySegments": 4900,
+      "qualityPassRatePct": 63,
+      "beamsWithData": [
+        "gt2l",
+        "gt2r",
+        "gt3l",
+        "gt3r"
+      ],
+      "beamCounts": {
+        "gt2l": 449,
+        "gt2r": 643,
+        "gt3l": 1498,
+        "gt3r": 2310
+      },
+      "meanHeightWgs84M": 5065.91,
+      "medianHeightWgs84M": 5122.06,
+      "p10HeightM": 3730.58,
+      "p90HeightM": 6069.8,
+      "minHeightM": 3295.65,
+      "maxHeightM": 6696.42,
+      "meanUncertaintySigmaM": 0.419,
+      "latRange": [
+        35.1501,
+        35.6529
+      ],
+      "lonRange": [
+        76.75,
+        76.8089
+      ],
+      "dataType": "NASA_OBSERVED",
+      "processingMethod": "Direct HDF5 parsing via h5wasm (libhdf5) of ATL06 V007 /gt{1..3}{l,r}/land_ice_segments; filtered strictly to Siachen bbox (35.15..35.75N, 76.75..77.45E), atl06_quality_summary==0, h_li in [2500,8200]m, h_li_sigma<=5m."
+    },
+    {
+      "granuleId": "G3633806109-NSIDC_CPRD",
+      "title": "ATL06_20240318234327_00052306_007_01.h5",
+      "collectionId": "C3564876127-NSIDC_CPRD",
+      "acquisitionDate": "2024-03-18",
+      "rgt": "0005",
+      "cycle": 23,
+      "granuleSizeMb": 152,
+      "totalSegmentsInBbox": 20006,
+      "validQualitySegments": 16895,
+      "qualityPassRatePct": 84.4,
+      "beamsWithData": [
+        "gt1l",
+        "gt1r",
+        "gt2l",
+        "gt2r",
+        "gt3l",
+        "gt3r"
+      ],
+      "beamCounts": {
+        "gt1l": 2554,
+        "gt1r": 3017,
+        "gt2l": 2604,
+        "gt2r": 3066,
+        "gt3l": 2542,
+        "gt3r": 3112
+      },
+      "meanHeightWgs84M": 5702.21,
+      "medianHeightWgs84M": 5752.98,
+      "p10HeightM": 4994.04,
+      "p90HeightM": 6215.62,
+      "minHeightM": 4211.98,
+      "maxHeightM": 7062.41,
+      "meanUncertaintySigmaM": 0.331,
+      "latRange": [
+        35.15,
+        35.75
+      ],
+      "lonRange": [
+        77.2836,
+        77.4252
+      ],
+      "dataType": "NASA_OBSERVED",
+      "processingMethod": "Direct HDF5 parsing via h5wasm (libhdf5) of ATL06 V007 /gt{1..3}{l,r}/land_ice_segments; filtered strictly to Siachen bbox (35.15..35.75N, 76.75..77.45E), atl06_quality_summary==0, h_li in [2500,8200]m, h_li_sigma<=5m."
+    },
+    {
+      "granuleId": "G4408533097-NSIDC_CPRD",
+      "title": "ATL06_20260913042020_00053306_007_01.h5_HqVmDaBF",
+      "collectionId": "C3564876127-NSIDC_CPRD",
+      "acquisitionDate": "2026-09-13",
+      "rgt": "0005",
+      "cycle": 33,
+      "granuleSizeMb": 112,
+      "totalSegmentsInBbox": 1968,
+      "validQualitySegments": 1122,
+      "qualityPassRatePct": 57,
+      "beamsWithData": [
+        "gt2l",
+        "gt2r",
+        "gt3l",
+        "gt3r"
+      ],
+      "beamCounts": {
+        "gt2l": 139,
+        "gt2r": 297,
+        "gt3l": 209,
+        "gt3r": 477
+      },
+      "meanHeightWgs84M": 5586.84,
+      "medianHeightWgs84M": 5551.36,
+      "p10HeightM": 5288.76,
+      "p90HeightM": 5950.52,
+      "minHeightM": 4838.89,
+      "maxHeightM": 6227.06,
+      "meanUncertaintySigmaM": 0.266,
+      "latRange": [
+        35.153,
+        35.6692
+      ],
+      "lonRange": [
+        77.3888,
+        77.45
+      ],
+      "dataType": "NASA_OBSERVED",
+      "processingMethod": "Direct HDF5 parsing via h5wasm (libhdf5) of ATL06 V007 /gt{1..3}{l,r}/land_ice_segments; filtered strictly to Siachen bbox (35.15..35.75N, 76.75..77.45E), atl06_quality_summary==0, h_li in [2500,8200]m, h_li_sigma<=5m."
+    }
+  ],
+  "icesat2RepeatTrackChanges": []
+}

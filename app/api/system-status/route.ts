@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import fs from "node:fs";
+import path from "node:path";
 import {
   GLACIER_CATALOG,
   MONITORED_SITES,
@@ -7,6 +9,14 @@ import {
   type RetrievalStatus,
 } from "@/lib/gmews-data";
 import { isEarthdataAuthConfigured } from "@/lib/nasa-earthdata-auth";
+
+function hasDerivedNasaDataset(): boolean {
+  try {
+    return fs.existsSync(path.resolve(process.cwd(), "data", "nasa-derived-siachen.json"));
+  } catch {
+    return false;
+  }
+}
 
 const CMR_GRANULES_URL = "https://cmr.earthdata.nasa.gov/search/granules.json";
 const SIACHEN_BBOX = "76.75,35.15,77.45,35.75";
@@ -51,7 +61,7 @@ interface SystemStatusPayload {
     cmrMetadataDiscovery: "LIVE_PUBLIC";
     publicBrowseImagery: "LIVE_PUBLIC";
     rawScienceFileDownloads: "AUTH_REQUIRED" | "AUTH_CONFIGURED";
-    automatedRasterExtraction: "NOT_DEPLOYED";
+    automatedRasterExtraction: "DERIVED_DATASET_AVAILABLE" | "NOT_DEPLOYED";
   };
 }
 
@@ -200,7 +210,9 @@ export async function GET() {
       cmrMetadataDiscovery: "LIVE_PUBLIC",
       publicBrowseImagery: "LIVE_PUBLIC",
       rawScienceFileDownloads: authConfigured ? "AUTH_CONFIGURED" : "AUTH_REQUIRED",
-      automatedRasterExtraction: "NOT_DEPLOYED",
+      automatedRasterExtraction: hasDerivedNasaDataset()
+        ? "DERIVED_DATASET_AVAILABLE"
+        : "NOT_DEPLOYED",
     },
   };
 
