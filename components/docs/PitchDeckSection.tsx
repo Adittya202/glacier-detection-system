@@ -23,7 +23,7 @@ export function PitchDeckSection() {
               Mission Sector: Siachen Basin &amp; Upper Indus
             </span>
             <span className="px-3 py-1 rounded-lg bg-emerald-950/50 border border-emerald-500/30 text-xs text-emerald-400 font-mono">
-              Live Real-Time Telemetry Connected
+              Live NASA CMR Granule Discovery (Periodic Satellite Revisit)
             </span>
             <span className="px-3 py-1 rounded-lg bg-sky-950/50 border border-sky-500/30 text-xs text-sky-300 font-mono">
               Next.js 16 • React 19 • Vector Hydrodynamics
@@ -305,7 +305,7 @@ export function PitchDeckSection() {
             <tbody className="divide-y divide-slate-800/60 text-slate-300">
               <tr>
                 <td className="p-3 font-medium text-white">Observation Mode</td>
-                <td className="p-3 text-emerald-400 font-semibold">Continuous Multi-Sensor (SAR + Altimetry)</td>
+                <td className="p-3 text-emerald-400 font-semibold">Periodic Multi-Sensor NASA CMR (HLSL30 + ATL06 + MODIS)</td>
                 <td className="p-3 text-slate-400">Manual batch processing</td>
                 <td className="p-3 text-slate-400">Optical catalog only</td>
               </tr>
@@ -322,8 +322,8 @@ export function PitchDeckSection() {
                 <td className="p-3 text-rose-400">No simulation capability</td>
               </tr>
               <tr>
-                <td className="p-3 font-medium text-white">Time to Emergency Insight</td>
-                <td className="p-3 text-emerald-400 font-semibold">Instantaneous / Sub-minute</td>
+                <td className="p-3 font-medium text-white">Time to Discovery &amp; Scenario Triage</td>
+                <td className="p-3 text-emerald-400 font-semibold">Seconds (Metadata Discovery + 1D Experimental Simulator)</td>
                 <td className="p-3 text-slate-400">Hours to days by specialist</td>
                 <td className="p-3 text-slate-400">Inspection only</td>
               </tr>

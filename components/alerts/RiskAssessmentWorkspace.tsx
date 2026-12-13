@@ -1,11 +1,11 @@
 "use client";
 
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useSyncExternalStore } from "react";
 import Link from "next/link";
 import {
   MONITORED_SITES,
   RISK_TIER_DEFINITIONS,
-  evaluateRiskTier,
+  evaluateRiskAssessment,
   type MonitoredSite,
   type RiskTier,
 } from "@/lib/gmews-data";
@@ -39,94 +39,144 @@ const DEFAULT_LOGS: VerificationLogEntry[] = [
     siteId: "teram_shehr",
     siteName: "Teram Shehr Subglacial Basin",
     action: "Field Advisory Note",
-    note: "Automated rule escalated basin to Critical (+42.0% 6-month lake volume, -2.8m ICESat-2 deficit). Awaiting glaciologist sign-off before regional advisory distribution.",
-    timestamp: "2026-07-15 10:48 UTC",
+    note: "Provisional scenario escalated to Critical (+42.0% 6-month lake expansion, -2.8 m/yr thinning). Pending specialist review and authenticated HLSL30/ATL06 raster extraction.",
+    timestamp: "2026-12-13 06:00 UTC",
   },
 ];
 
-const TIER_ORDER: RiskTier[] = ["Normal", "Watch", "Warning", "Critical"];
+const DEFAULT_STATE: PersistedVerificationData = {
+  sites: {},
+  logs: DEFAULT_LOGS,
+};
 
-function getIndicatorTier(
-  value: number,
-  watchMin: number,
-  warningMin: number,
-  criticalMin: number
-): RiskTier {
-  if (value > criticalMin) return "Critical";
-  if (value >= warningMin) return "Warning";
-  if (value >= watchMin) return "Watch";
-  return "Normal";
+const DEFAULT_SERIALIZED = JSON.stringify(DEFAULT_STATE);
+const verificationListeners = new Set<() => void>();
+
+function subscribeVerification(cb: () => void) {
+  verificationListeners.add(cb);
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === STORAGE_KEY) cb();
+  };
+  if (typeof window !== "undefined") {
+    window.addEventListener("storage", onStorage);
+  }
+  return () => {
+    verificationListeners.delete(cb);
+    if (typeof window !== "undefined") {
+      window.removeEventListener("storage", onStorage);
+    }
+  };
 }
+
+function getVerificationSnapshot(): string {
+  try {
+    return window.localStorage.getItem(STORAGE_KEY) ?? DEFAULT_SERIALIZED;
+  } catch {
+    return DEFAULT_SERIALIZED;
+  }
+}
+
+function getVerificationServerSnapshot(): string {
+  return DEFAULT_SERIALIZED;
+}
+
+function writeVerificationState(next: PersistedVerificationData) {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore quota/sandbox errors
+  }
+  verificationListeners.forEach((cb) => cb());
+}
+
+const TIER_ORDER: RiskTier[] = ["Normal", "Watch", "Warning", "Critical"];
 
 export default function RiskAssessmentWorkspace() {
   const siteList: MonitoredSite[] = useMemo(() => Object.values(MONITORED_SITES), []);
   const [selectedSiteId, setSelectedSiteId] = useState<string>("teram_shehr");
   const selectedSite = MONITORED_SITES[selectedSiteId] ?? siteList[0];
 
-  // Interactive what-if threshold simulator (defaults to selected site's real metrics)
+  // Interactive what-if threshold simulator (including explicit missing/null toggles)
   const [simMode, setSimMode] = useState<boolean>(false);
-  const [simLakePct, setSimLakePct] = useState<number>(selectedSite.metrics.lakeExpansion6mPct);
-  const [simRetreatM, setSimRetreatM] = useState<number>(selectedSite.metrics.retreatRateMPerYr);
+  const [simLakePct, setSimLakePct] = useState<number>(selectedSite.metrics.lakeExpansion6mPct ?? 15);
+  const [simRetreatM, setSimRetreatM] = useState<number>(selectedSite.metrics.retreatRateMPerYr ?? 25);
   const [simThinningM, setSimThinningM] = useState<number>(
-    selectedSite.metrics.elevationThinningMPerYr
+    selectedSite.metrics.elevationThinningMPerYr ?? 1.5
   );
+  const [lakeMissing, setLakeMissing] = useState<boolean>(false);
+  const [retreatMissing, setRetreatMissing] = useState<boolean>(false);
+  const [thinningMissing, setThinningMissing] = useState<boolean>(false);
 
-  // Sync simulator sliders when switching sites
   const handleSelectSite = (siteId: string) => {
     setSelectedSiteId(siteId);
     const next = MONITORED_SITES[siteId];
     if (next) {
-      setSimLakePct(next.metrics.lakeExpansion6mPct);
-      setSimRetreatM(next.metrics.retreatRateMPerYr);
-      setSimThinningM(next.metrics.elevationThinningMPerYr);
+      setSimLakePct(next.metrics.lakeExpansion6mPct ?? 0);
+      setSimRetreatM(next.metrics.retreatRateMPerYr ?? 0);
+      setSimThinningM(next.metrics.elevationThinningMPerYr ?? 0);
+      setLakeMissing(next.metrics.lakeExpansion6mPct === null);
+      setRetreatMissing(next.metrics.retreatRateMPerYr === null);
+      setThinningMissing(next.metrics.elevationThinningMPerYr === null);
     }
   };
 
-  // Human-in-the-Loop Verification State (persisted to localStorage)
-  const [verificationState, setVerificationState] = useState<PersistedVerificationData>({
-    sites: {},
-    logs: DEFAULT_LOGS,
-  });
-  const [advisoryNote, setAdvisoryNote] = useState<string>("");
-  const [actionToast, setActionToast] = useState<string | null>(null);
+  // Hydration-safe persisted verification store (no setState inside useEffect)
+  const rawSerialized = useSyncExternalStore(
+    subscribeVerification,
+    getVerificationSnapshot,
+    getVerificationServerSnapshot
+  );
 
-  useEffect(() => {
+  const verificationState: PersistedVerificationData = useMemo(() => {
     try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as PersistedVerificationData;
-        if (parsed && parsed.sites && Array.isArray(parsed.logs)) {
-          setVerificationState(parsed);
-        }
+      const parsed = JSON.parse(rawSerialized) as PersistedVerificationData;
+      if (parsed && parsed.sites && Array.isArray(parsed.logs)) {
+        return parsed;
       }
     } catch {
-      // Ignore storage read errors in restricted environments
+      // Fallback
     }
-  }, []);
+    return DEFAULT_STATE;
+  }, [rawSerialized]);
 
-  const persistState = (next: PersistedVerificationData) => {
-    setVerificationState(next);
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      // Ignore storage quota errors
-    }
-  };
+  const [advisoryNote, setAdvisoryNote] = useState<string>("");
+  const [actionToast, setActionToast] = useState<string | null>(null);
 
   const triggerToast = (msg: string) => {
     setActionToast(msg);
     setTimeout(() => setActionToast(null), 3000);
   };
 
-  const activeMetrics = simMode
-    ? {
-        lakeExpansion6mPct: simLakePct,
-        retreatRateMPerYr: simRetreatM,
-        elevationThinningMPerYr: simThinningM,
-      }
-    : selectedSite.metrics;
+  const activeInput = useMemo(
+    () =>
+      simMode
+        ? {
+            lakeExpansion6mPct: lakeMissing ? null : simLakePct,
+            retreatRateMPerYr: retreatMissing ? null : simRetreatM,
+            elevationThinningMPerYr: thinningMissing ? null : simThinningM,
+            dataType: "SYNTHETIC" as const,
+            uncertaintyNote: "Interactive What-If simulation inputs (not satellite observations).",
+          }
+        : {
+            lakeExpansion6mPct: selectedSite.metrics.lakeExpansion6mPct,
+            retreatRateMPerYr: selectedSite.metrics.retreatRateMPerYr,
+            elevationThinningMPerYr: selectedSite.metrics.elevationThinningMPerYr,
+            dataType: selectedSite.dataType,
+            uncertaintyNote: selectedSite.provenanceNote,
+          },
+    [
+      simMode,
+      lakeMissing,
+      simLakePct,
+      retreatMissing,
+      simRetreatM,
+      thinningMissing,
+      simThinningM,
+      selectedSite,
+    ]
+  );
 
-  const evaluation = useMemo(() => evaluateRiskTier(activeMetrics), [activeMetrics]);
+  const evaluation = useMemo(() => evaluateRiskAssessment(activeInput), [activeInput]);
 
   const currentSiteVerification: SiteVerificationState = verificationState.sites[selectedSite.id] ?? {
     verifiedByGlaciologist: false,
@@ -157,14 +207,14 @@ export default function RiskAssessmentWorkspace() {
           siteName: selectedSite.name,
           action: "Verified by Glaciologist",
           note: nextVerified
-            ? `Glaciologist confirmed ${evaluation.tier} tier indicators for ${selectedSite.name}. Decision-support dossier cleared for authority briefing.`
+            ? `Glaciologist reviewed provisional ${evaluation.tier} tier indicators for ${selectedSite.name} (${evaluation.availableIndicatorCount}/3 indicators present, confidence: ${evaluation.confidence}).`
             : `Verification status cleared for ${selectedSite.name} pending additional satellite review.`,
           timestamp: ts,
         },
         ...verificationState.logs,
       ],
     };
-    persistState(nextState);
+    writeVerificationState(nextState);
     triggerToast(
       nextVerified
         ? `Marked ${selectedSite.name} as Verified by Glaciologist.`
@@ -189,13 +239,13 @@ export default function RiskAssessmentWorkspace() {
           siteId: selectedSite.id,
           siteName: selectedSite.name,
           action: "High-Res Tasking Requested",
-          note: `Submitted priority NASA Earthdata / high-resolution optical & ICESat-2 follow-up tasking request for ${selectedSite.coords}.`,
+          note: `Logged request for follow-up optical & ICESat-2 review at ${selectedSite.coords}.`,
           timestamp: ts,
         },
         ...verificationState.logs,
       ],
     };
-    persistState(nextState);
+    writeVerificationState(nextState);
     triggerToast(`High-resolution tasking request logged for ${selectedSite.name}.`);
   };
 
@@ -218,44 +268,10 @@ export default function RiskAssessmentWorkspace() {
         ...verificationState.logs,
       ],
     };
-    persistState(nextState);
+    writeVerificationState(nextState);
     setAdvisoryNote("");
-    triggerToast("Field advisory note recorded in verification log.");
+    triggerToast("Field advisory note recorded in local verification log.");
   };
-
-  // Indicator rows for Automated Threshold Evaluator
-  const indicatorRows = [
-    {
-      id: "lake",
-      label: "6-Month Glacial Lake Expansion (NDWI)",
-      value: activeMetrics.lakeExpansion6mPct,
-      unit: "%",
-      displayValue: `+${activeMetrics.lakeExpansion6mPct.toFixed(1)}%`,
-      thresholdDesc: "Watch ≥ 5% • Warning ≥ 15% • Critical > 30%",
-      tier: getIndicatorTier(activeMetrics.lakeExpansion6mPct, 5, 15, 30),
-      pctOfCritical: Math.min(100, (activeMetrics.lakeExpansion6mPct / 40) * 100),
-    },
-    {
-      id: "retreat",
-      label: "Glacier Terminus Retreat Rate (NDSI)",
-      value: activeMetrics.retreatRateMPerYr,
-      unit: "m/yr",
-      displayValue: `${activeMetrics.retreatRateMPerYr.toFixed(1)} m/yr`,
-      thresholdDesc: "Watch ≥ 10 m/yr • Warning ≥ 25 m/yr • Critical > 50 m/yr",
-      tier: getIndicatorTier(activeMetrics.retreatRateMPerYr, 10, 25, 50),
-      pctOfCritical: Math.min(100, (activeMetrics.retreatRateMPerYr / 60) * 100),
-    },
-    {
-      id: "thinning",
-      label: "Surface Elevation Thinning (ICESat-2 ATL06)",
-      value: activeMetrics.elevationThinningMPerYr,
-      unit: "m/yr",
-      displayValue: `-${activeMetrics.elevationThinningMPerYr.toFixed(2)} m/yr`,
-      thresholdDesc: "Watch ≥ 0.5 m/yr • Warning ≥ 1.5 m/yr • Critical > 2.5 m/yr",
-      tier: getIndicatorTier(activeMetrics.elevationThinningMPerYr, 0.5, 1.5, 2.5),
-      pctOfCritical: Math.min(100, (activeMetrics.elevationThinningMPerYr / 3.2) * 100),
-    },
-  ];
 
   return (
     <div
@@ -266,9 +282,7 @@ export default function RiskAssessmentWorkspace() {
       <section className="rounded-xl bg-slate-900/70 border border-slate-800 p-4 lg:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 backdrop-blur-md">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="material-symbols-outlined text-rose-400 text-[20px]">
-              crisis_alert
-            </span>
+            <span className="material-symbols-outlined text-rose-400 text-[20px]">crisis_alert</span>
             <h1 className="font-heading font-bold text-lg text-white tracking-tight">
               Automated Risk Assessment &amp; Expert Verification
             </h1>
@@ -277,11 +291,11 @@ export default function RiskAssessmentWorkspace() {
             >
               Active Tier: {evaluation.tier}
             </span>
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono uppercase bg-amber-500/15 text-amber-300 border border-amber-500/30">
+              {evaluation.provisionalStatus}
+            </span>
           </div>
-          <p className="text-xs text-slate-400">
-            Multi-indicator threshold engine evaluating glacier retreat, glacial lake expansion, and
-            ICESat-2 elevation change with human-in-the-loop verification.
-          </p>
+          <p className="text-xs text-slate-400">{evaluation.provisionalNotice}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -289,9 +303,7 @@ export default function RiskAssessmentWorkspace() {
             href="/time-series"
             className="px-3 py-1.5 rounded-lg bg-slate-950/80 hover:bg-slate-800 border border-slate-700/80 text-xs font-mono text-slate-300 flex items-center gap-1.5 transition-colors"
           >
-            <span className="material-symbols-outlined text-[15px] text-sky-400">
-              stacked_line_chart
-            </span>
+            <span className="material-symbols-outlined text-[15px] text-sky-400">stacked_line_chart</span>
             <span>6-Month Trends</span>
           </Link>
           <Link
@@ -299,20 +311,20 @@ export default function RiskAssessmentWorkspace() {
             className="px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs font-mono flex items-center gap-1.5 transition-colors"
           >
             <span className="material-symbols-outlined text-[15px]">schema</span>
-            <span>GLOF Simulation</span>
+            <span>Experimental GLOF Sim</span>
           </Link>
         </div>
       </section>
 
       {/* SECTION 1: MULTI-TIER WARNING FRAMEWORK BANNER */}
       <section className="space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-heading font-semibold text-sm text-white uppercase tracking-wider flex items-center gap-2">
             <span className="material-symbols-outlined text-sky-400 text-[18px]">shield</span>
-            Multi-Tier Warning Framework
+            Multi-Tier Warning Framework (Provisional Bounds)
           </h2>
           <span className="text-[11px] font-mono text-slate-400">
-            Standardized 4-Tier Quantitative Escalation Criteria
+            Aggregation: max(tier_i) over non-null indicators • Missing values excluded (never coerced to 0)
           </span>
         </div>
 
@@ -330,9 +342,7 @@ export default function RiskAssessmentWorkspace() {
                 <div className={`absolute top-0 left-0 right-0 h-1 ${def.styles.accentBar}`} />
                 <div className="space-y-2 pt-1">
                   <div className="flex items-center justify-between">
-                    <span
-                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold uppercase ${def.styles.badge}`}
-                    >
+                    <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold uppercase ${def.styles.badge}`}>
                       {tier}
                     </span>
                     {isCurrent && (
@@ -347,15 +357,15 @@ export default function RiskAssessmentWorkspace() {
                 <div className="space-y-1.5 pt-2 border-t border-slate-800/80 text-[11px] font-mono text-slate-400">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-slate-500">Lake (6m):</span>
-                    <span className="text-slate-200">{def.thresholds.lakeExpansion6mPct}</span>
+                    <span className="text-slate-200 text-right">{def.thresholds.lakeExpansion6mPct}</span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-slate-500">Retreat:</span>
-                    <span className="text-slate-200">{def.thresholds.retreatRateMPerYr}</span>
+                    <span className="text-slate-200 text-right">{def.thresholds.retreatRateMPerYr}</span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-slate-500">ICESat-2:</span>
-                    <span className="text-slate-200">{def.thresholds.elevationThinningMPerYr}</span>
+                    <span className="text-slate-200 text-right">{def.thresholds.elevationThinningMPerYr}</span>
                   </div>
                 </div>
               </div>
@@ -371,13 +381,11 @@ export default function RiskAssessmentWorkspace() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
             <div>
               <h2 className="font-heading font-semibold text-base text-white flex items-center gap-2">
-                <span className="material-symbols-outlined text-amber-400 text-[18px]">
-                  rule
-                </span>
-                Automated Threshold Evaluator
+                <span className="material-symbols-outlined text-amber-400 text-[18px]">rule</span>
+                Centralized Risk Evaluation Engine
               </h2>
               <p className="text-xs text-slate-400 mt-0.5">
-                Inspect active Siachen Basin indicators or toggle simulation mode to test rule escalation.
+                Inspect Siachen Basin demonstration scenarios or toggle What-If sliders (including missing-data handling).
               </p>
             </div>
 
@@ -389,7 +397,7 @@ export default function RiskAssessmentWorkspace() {
                   : "bg-slate-950/80 text-slate-400 border-slate-800 hover:text-white"
               }`}
             >
-              {simMode ? "Simulation Sliders: ON" : "Test Thresholds (What-If)"}
+              {simMode ? "What-If Mode: ON" : "Test Thresholds & Missing Data"}
             </button>
           </div>
 
@@ -411,14 +419,12 @@ export default function RiskAssessmentWorkspace() {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-white truncate">{site.name}</span>
-                    <span
-                      className={`px-1.5 py-0.5 rounded-full text-[9px] font-mono uppercase font-semibold ${tierStyle.badge}`}
-                    >
+                    <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-mono uppercase font-semibold ${tierStyle.badge}`}>
                       {site.riskTier}
                     </span>
                   </div>
                   <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
-                    <span>{site.coords}</span>
+                    <span>{site.coords} • {site.dataType}</span>
                     {siteVer?.verifiedByGlaciologist && (
                       <span className="text-emerald-400 flex items-center gap-0.5">
                         <span className="material-symbols-outlined text-[12px]">verified</span>
@@ -431,127 +437,192 @@ export default function RiskAssessmentWorkspace() {
             })}
           </div>
 
-          {/* Optional What-If Sliders */}
+          {/* Optional What-If Sliders + Missing Data Toggles */}
           {simMode && (
             <div className="p-4 rounded-xl bg-slate-950/90 border border-sky-500/30 space-y-3 text-xs font-mono">
               <div className="flex items-center justify-between text-sky-300">
-                <span className="uppercase font-semibold">Interactive Threshold Simulator</span>
+                <span className="uppercase font-semibold">Interactive Threshold &amp; Missing-Data Simulator</span>
                 <button
-                  onClick={() => {
-                    setSimLakePct(selectedSite.metrics.lakeExpansion6mPct);
-                    setSimRetreatM(selectedSite.metrics.retreatRateMPerYr);
-                    setSimThinningM(selectedSite.metrics.elevationThinningMPerYr);
-                  }}
+                  onClick={() => handleSelectSite(selectedSite.id)}
                   className="text-[10px] text-slate-400 hover:text-white underline"
                 >
-                  Reset to Site Values
+                  Reset to Site Scenario
                 </button>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <label className="space-y-1">
-                  <span className="text-[10px] text-slate-400 block">
-                    Lake Expansion: +{simLakePct.toFixed(1)}%
-                  </span>
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[10px]">
+                    <span className="text-slate-400">
+                      Lake: {lakeMissing ? "N/A (null)" : `+${simLakePct.toFixed(1)}%`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setLakeMissing(!lakeMissing)}
+                      className={`px-1.5 py-0.2 rounded border text-[9px] ${
+                        lakeMissing ? "border-amber-500/50 text-amber-300 bg-amber-500/10" : "border-slate-700 text-slate-400"
+                      }`}
+                    >
+                      {lakeMissing ? "Missing" : "Set Null"}
+                    </button>
+                  </div>
                   <input
                     type="range"
                     min="0"
                     max="45"
                     step="0.5"
+                    disabled={lakeMissing}
                     value={simLakePct}
                     onChange={(e) => setSimLakePct(Number(e.target.value))}
-                    className="w-full accent-sky-400"
+                    className="w-full accent-sky-400 disabled:opacity-30"
                   />
-                </label>
-                <label className="space-y-1">
-                  <span className="text-[10px] text-slate-400 block">
-                    Terminus Retreat: {simRetreatM.toFixed(1)} m/yr
-                  </span>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[10px]">
+                    <span className="text-slate-400">
+                      Retreat: {retreatMissing ? "N/A (null)" : `${simRetreatM.toFixed(1)} m/yr`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setRetreatMissing(!retreatMissing)}
+                      className={`px-1.5 py-0.2 rounded border text-[9px] ${
+                        retreatMissing ? "border-amber-500/50 text-amber-300 bg-amber-500/10" : "border-slate-700 text-slate-400"
+                      }`}
+                    >
+                      {retreatMissing ? "Missing" : "Set Null"}
+                    </button>
+                  </div>
                   <input
                     type="range"
                     min="0"
                     max="65"
                     step="0.5"
+                    disabled={retreatMissing}
                     value={simRetreatM}
                     onChange={(e) => setSimRetreatM(Number(e.target.value))}
-                    className="w-full accent-sky-400"
+                    className="w-full accent-sky-400 disabled:opacity-30"
                   />
-                </label>
-                <label className="space-y-1">
-                  <span className="text-[10px] text-slate-400 block">
-                    ICESat-2 Thinning: -{simThinningM.toFixed(2)} m/yr
-                  </span>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[10px]">
+                    <span className="text-slate-400">
+                      ICESat-2: {thinningMissing ? "N/A (null)" : `-${simThinningM.toFixed(2)} m/yr`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setThinningMissing(!thinningMissing)}
+                      className={`px-1.5 py-0.2 rounded border text-[9px] ${
+                        thinningMissing ? "border-amber-500/50 text-amber-300 bg-amber-500/10" : "border-slate-700 text-slate-400"
+                      }`}
+                    >
+                      {thinningMissing ? "Missing" : "Set Null"}
+                    </button>
+                  </div>
                   <input
                     type="range"
                     min="0"
                     max="3.5"
                     step="0.05"
+                    disabled={thinningMissing}
                     value={simThinningM}
                     onChange={(e) => setSimThinningM(Number(e.target.value))}
-                    className="w-full accent-sky-400"
+                    className="w-full accent-sky-400 disabled:opacity-30"
                   />
-                </label>
+                </div>
               </div>
             </div>
           )}
 
           {/* Individual Indicator Evaluation Cards */}
           <div className="space-y-3">
-            {indicatorRows.map((row) => {
-              const rowStyle = RISK_TIER_DEFINITIONS[row.tier].styles;
-              const escalated = row.tier !== "Normal";
+            {evaluation.indicatorBreakdown.map((ind) => {
+              const isUnavailable = ind.tier === "UNAVAILABLE";
+              const rowStyle = isUnavailable ? null : RISK_TIER_DEFINITIONS[ind.tier as RiskTier].styles;
+              const maxScale =
+                ind.id === "lakeExpansion6mPct" ? 40 : ind.id === "retreatRateMPerYr" ? 60 : 3.2;
+              const pct = ind.value !== null ? Math.min(100, (ind.value / maxScale) * 100) : 0;
+
               return (
                 <div
-                  key={row.id}
+                  key={ind.id}
                   className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-white">{row.label}</span>
+                    <span className="text-xs font-semibold text-white">{ind.label}</span>
                     <div className="flex items-center gap-2 font-mono">
-                      <span className={`text-sm font-bold ${rowStyle.text}`}>
-                        {row.displayValue}
+                      <span className={`text-sm font-bold ${rowStyle ? rowStyle.text : "text-slate-500"}`}>
+                        {ind.value === null
+                          ? "UNAVAILABLE"
+                          : ind.id === "elevationThinningMPerYr"
+                          ? `-${ind.value.toFixed(2)} ${ind.unit}`
+                          : ind.id === "lakeExpansion6mPct"
+                          ? `+${ind.value.toFixed(1)}${ind.unit}`
+                          : `${ind.value.toFixed(1)} ${ind.unit}`}
                       </span>
                       <span
-                        className={`px-2 py-0.5 rounded-full text-[9.5px] uppercase font-semibold ${rowStyle.badge}`}
+                        className={`px-2 py-0.5 rounded-full text-[9.5px] uppercase font-semibold ${
+                          rowStyle
+                            ? rowStyle.badge
+                            : "bg-slate-800 text-slate-400 border border-slate-700"
+                        }`}
                       >
-                        {escalated ? `Escalated → ${row.tier}` : "Normal Baseline"}
+                        {isUnavailable ? "Excluded (Null)" : ind.tier}
                       </span>
                     </div>
                   </div>
 
-                  {/* Progress Bar */}
                   <div className="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
                     <div
-                      className={`h-full rounded-full transition-all ${rowStyle.accentBar}`}
-                      style={{ width: `${row.pctOfCritical}%` }}
+                      className={`h-full rounded-full transition-all ${
+                        rowStyle ? rowStyle.accentBar : "bg-slate-700"
+                      }`}
+                      style={{ width: `${pct}%` }}
                     />
                   </div>
 
-                  <div className="text-[10px] font-mono text-slate-500">{row.thresholdDesc}</div>
+                  <div className="text-[10px] font-mono text-slate-500">{ind.thresholdCrossed}</div>
                 </div>
               );
             })}
           </div>
 
-          {/* Active Triggered Rules Summary */}
-          <div className="p-4 rounded-xl bg-slate-950/90 border border-slate-800 space-y-2">
-            <div className="flex items-center justify-between">
+          {/* Transparent Audit Payload Summary */}
+          <div className="p-4 rounded-xl bg-slate-950/90 border border-slate-800 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[11px] font-mono uppercase text-slate-400 font-semibold">
                 Evaluated Escalation Rationale
               </span>
-              <span
-                className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase ${evaluation.definition.styles.badge}`}
-              >
-                Result: {evaluation.tier}
-              </span>
+              <div className="flex items-center gap-2 font-mono text-[10px]">
+                <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300">
+                  Confidence: {evaluation.confidence}
+                </span>
+                <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-300">
+                  {evaluation.dataType}
+                </span>
+                <span className={`px-2 py-0.5 rounded-full font-bold uppercase ${evaluation.definition.styles.badge}`}>
+                  Result: {evaluation.tier}
+                </span>
+              </div>
             </div>
+
+            {evaluation.insufficientEvidence && (
+              <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 font-mono">
+                Insufficient Evidence: 0/3 indicators available. Tier defaults to Normal with Low confidence.
+              </div>
+            )}
+
+            <p className="text-xs text-slate-300">{evaluation.explanation}</p>
             <ul className="space-y-1 text-xs font-mono text-slate-300 list-disc pl-4">
               {evaluation.triggeredRules.map((rule) => (
                 <li key={rule}>{rule}</li>
               ))}
             </ul>
-            <p className="text-[11px] text-slate-400 pt-1 border-t border-slate-800/80">
-              Recommended Protocol: {evaluation.definition.actionGuidance}
-            </p>
+            <div className="text-[10.5px] font-mono text-slate-400 pt-2 border-t border-slate-800/80 space-y-1">
+              <div>Rule: {evaluation.aggregationRule}</div>
+              <div>Uncertainty: {evaluation.uncertaintyNote}</div>
+              <div>Protocol: {evaluation.definition.actionGuidance}</div>
+            </div>
           </div>
         </div>
 
@@ -559,29 +630,22 @@ export default function RiskAssessmentWorkspace() {
         <div className="xl:col-span-5 rounded-xl bg-slate-900/70 border border-slate-800 p-5 flex flex-col gap-5 shadow-lg">
           <div className="border-b border-slate-800 pb-4 space-y-2">
             <h2 className="font-heading font-semibold text-base text-white flex items-center gap-2">
-              <span className="material-symbols-outlined text-emerald-400 text-[18px]">
-                verified_user
-              </span>
+              <span className="material-symbols-outlined text-emerald-400 text-[18px]">verified_user</span>
               Human-in-the-Loop Expert Verification
             </h2>
 
-            {/* Crucial Slide 8 Scientific Framing Disclaimer */}
             <div className="p-3 rounded-lg bg-sky-500/10 border border-sky-500/30 text-[11px] text-sky-200 leading-relaxed">
               <strong className="text-sky-300">Decision-Support Policy:</strong> Satellite
-              observations alone cannot confirm an imminent glacier collapse or predict the exact
-              timing of a GLOF. GMEWS alerts are designed to support{" "}
-              <strong>expert verification and disaster management decisions</strong>, rather than
-              automatically trigger evacuations.
+              observations alone cannot confirm an imminent glacier collapse or predict exact GLOF
+              timing. GMEWS thresholds are provisional and designed strictly to support{" "}
+              <strong>expert glaciologist verification</strong>, never automated evacuation orders.
             </div>
           </div>
 
-          {/* Selected Site Verification Status */}
           <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-3">
             <div className="flex items-center justify-between">
               <div>
-                <span className="text-[10px] font-mono text-slate-500 uppercase block">
-                  Reviewing Target
-                </span>
+                <span className="text-[10px] font-mono text-slate-500 uppercase block">Reviewing Target</span>
                 <span className="text-sm font-semibold text-white">{selectedSite.name}</span>
               </div>
               <span
@@ -591,9 +655,7 @@ export default function RiskAssessmentWorkspace() {
                     : "bg-amber-500/15 text-amber-300 border border-amber-500/35"
                 }`}
               >
-                {currentSiteVerification.verifiedByGlaciologist
-                  ? "Verified"
-                  : "Pending Verification"}
+                {currentSiteVerification.verifiedByGlaciologist ? "Verified" : "Pending Verification"}
               </span>
             </div>
 
@@ -603,7 +665,6 @@ export default function RiskAssessmentWorkspace() {
               </div>
             )}
 
-            {/* Interactive Action Buttons */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <button
                 onClick={handleMarkVerified}
@@ -638,7 +699,6 @@ export default function RiskAssessmentWorkspace() {
               </button>
             </div>
 
-            {/* Log Field Advisory Note Form */}
             <form onSubmit={handleLogAdvisoryNote} className="space-y-2 pt-2 border-t border-slate-800">
               <label className="text-[10px] font-mono text-slate-400 uppercase block">
                 Log Field Advisory Note
@@ -660,13 +720,12 @@ export default function RiskAssessmentWorkspace() {
             </form>
           </div>
 
-          {/* Persisted Verification Audit Log */}
           <div className="flex-1 flex flex-col gap-2 min-h-[200px]">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-mono uppercase text-slate-400 font-semibold">
                 Verification &amp; Advisory Log ({verificationState.logs.length})
               </span>
-              <span className="text-[10px] font-mono text-slate-500">Saved locally</span>
+              <span className="text-[10px] font-mono text-slate-500">Browser localStorage</span>
             </div>
 
             <div className="flex-1 overflow-y-auto space-y-2 max-h-64 pr-1">

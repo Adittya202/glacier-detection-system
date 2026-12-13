@@ -1,174 +1,114 @@
 // Unified Single Source of Truth for GMEWS (Glacier Monitoring & Early Warning System)
 // Team Poco • AI Congress
+// Verified NASA CMR Collection IDs confirmed live on 2026-12-13 UTC.
 
-export type RiskTier = "Normal" | "Watch" | "Warning" | "Critical";
+import {
+  RISK_TIER_DEFINITIONS,
+  evaluateRiskAssessment,
+  type DataProvenanceType,
+  type RetrievalStatus,
+  type RiskAssessmentResult,
+  type RiskTier,
+} from "./scientific-models";
+
+export {
+  RISK_TIER_DEFINITIONS,
+  evaluateRiskAssessment,
+  type DataProvenanceType,
+  type RetrievalStatus,
+  type RiskAssessmentResult,
+  type RiskTier,
+};
 
 export type NasaDatasetName = "Landsat 8" | "Landsat 9" | "ICESat-2" | "MODIS";
 
-export interface RiskTierDefinition {
-  tier: RiskTier;
-  colorName: "green" | "blue" | "amber" | "red";
-  summary: string;
-  actionGuidance: string;
-  thresholds: {
-    lakeExpansion6mPct: string;
-    retreatRateMPerYr: string;
-    elevationThinningMPerYr: string;
-  };
-  styles: {
-    badge: string;
-    badgeSolid: string;
-    dot: string;
-    border: string;
-    borderActive: string;
-    accentBar: string;
-    text: string;
-  };
-}
-
-export const RISK_TIER_DEFINITIONS: Record<RiskTier, RiskTierDefinition> = {
-  Normal: {
-    tier: "Normal",
-    colorName: "green",
-    summary: "No significant anomalies detected",
-    actionGuidance: "Continue routine 6-month satellite observation cadence.",
-    thresholds: {
-      lakeExpansion6mPct: "< 5% over 6 months",
-      retreatRateMPerYr: "< 10 m/yr terminus retreat",
-      elevationThinningMPerYr: "< 0.5 m/yr surface thinning",
-    },
-    styles: {
-      badge: "bg-emerald-500/15 text-emerald-300 border border-emerald-500/35",
-      badgeSolid: "bg-emerald-500 text-white",
-      dot: "bg-emerald-400",
-      border: "border-emerald-500/35 hover:border-emerald-500/70",
-      borderActive: "border-emerald-500 ring-1 ring-emerald-500/60",
-      accentBar: "bg-emerald-500",
-      text: "text-emerald-400",
-    },
+// Verified NASA CMR Collection Concept IDs (confirmed live 2026-12-13 UTC)
+export const VERIFIED_NASA_COLLECTIONS = {
+  HLSL30: {
+    conceptId: "C2021957657-LPCLOUD",
+    shortName: "HLSL30",
+    version: "2.0",
+    provider: "LPCLOUD",
+    title: "HLS Landsat Operational Land Imager Surface Reflectance and TOA Brightness Daily Global 30m v2.0",
+    startDate: "2013-04-11",
+    platforms: ["LANDSAT-8", "LANDSAT-9"] as const,
+    spatialResolution: "30 m (MGRS UTM tiles)",
+    revisitCadence: "16 days per satellite (8 days combined L8+L9)",
+    metadataPublic: true,
+    browsePublic: true,
+    rawScienceRequiresAuth: true,
   },
-  Watch: {
-    tier: "Watch",
-    colorName: "blue",
-    summary: "Unusual environmental changes observed",
-    actionGuidance: "Increase spectral monitoring (NDSI/NDWI) and track next satellite pass.",
-    thresholds: {
-      lakeExpansion6mPct: "5% – 15% over 6 months",
-      retreatRateMPerYr: "10 – 25 m/yr terminus retreat",
-      elevationThinningMPerYr: "0.5 – 1.5 m/yr surface thinning",
-    },
-    styles: {
-      badge: "bg-sky-500/15 text-sky-300 border border-sky-500/35",
-      badgeSolid: "bg-sky-500 text-white",
-      dot: "bg-sky-400",
-      border: "border-sky-500/35 hover:border-sky-500/70",
-      borderActive: "border-sky-500 ring-1 ring-sky-500/60",
-      accentBar: "bg-sky-500",
-      text: "text-sky-400",
-    },
+  ATL06: {
+    conceptId: "C3564876127-NSIDC_CPRD",
+    shortName: "ATL06",
+    version: "007",
+    provider: "NSIDC_CPRD",
+    title: "ATLAS/ICESat-2 L3A Land Ice Height V007",
+    startDate: "2018-10-14",
+    platforms: ["ICESat-2"] as const,
+    spatialResolution: "0.7 m along-track / 40 m posted segments (6 laser beams)",
+    revisitCadence: "91 days exact repeat",
+    metadataPublic: true,
+    browsePublic: true,
+    rawScienceRequiresAuth: true,
   },
-  Warning: {
-    tier: "Warning",
-    colorName: "amber",
-    summary: "Multiple indicators exceed defined thresholds",
-    actionGuidance: "Escalate to cryosphere specialists and review downstream hazard models.",
-    thresholds: {
-      lakeExpansion6mPct: "15% – 30% over 6 months",
-      retreatRateMPerYr: "25 – 50 m/yr terminus retreat",
-      elevationThinningMPerYr: "1.5 – 2.5 m/yr surface thinning",
-    },
-    styles: {
-      badge: "bg-amber-500/15 text-amber-300 border border-amber-500/35",
-      badgeSolid: "bg-amber-500 text-white",
-      dot: "bg-amber-400",
-      border: "border-amber-500/40 hover:border-amber-500/70",
-      borderActive: "border-amber-500 ring-1 ring-amber-500/60",
-      accentBar: "bg-amber-500",
-      text: "text-amber-400",
-    },
+  ATL08: {
+    conceptId: "C3565574177-NSIDC_CPRD",
+    shortName: "ATL08",
+    version: "007",
+    provider: "NSIDC_CPRD",
+    title: "ATLAS/ICESat-2 L3A Land and Vegetation Height V007",
+    startDate: "2018-10-14",
+    platforms: ["ICESat-2"] as const,
+    spatialResolution: "100 m along-track segments",
+    revisitCadence: "91 days exact repeat",
+    metadataPublic: true,
+    browsePublic: true,
+    rawScienceRequiresAuth: true,
   },
-  Critical: {
-    tier: "Critical",
-    colorName: "red",
-    summary: "Urgent expert verification and disaster review required",
-    actionGuidance: "Immediate specialist verification and civil authority notification (decision-support).",
-    thresholds: {
-      lakeExpansion6mPct: "> 30% over 6 months",
-      retreatRateMPerYr: "> 50 m/yr terminus retreat",
-      elevationThinningMPerYr: "> 2.5 m/yr surface thinning",
-    },
-    styles: {
-      badge: "bg-rose-500/20 text-rose-300 border border-rose-500/40",
-      badgeSolid: "bg-rose-500 text-white",
-      dot: "bg-rose-500",
-      border: "border-rose-500/40 hover:border-rose-500/70",
-      borderActive: "border-rose-500 ring-1 ring-rose-500/60",
-      accentBar: "bg-rose-500",
-      text: "text-rose-400",
-    },
+  MOD10A1: {
+    conceptId: "C3835767770-NSIDC_CPRD",
+    shortName: "MOD10A1",
+    version: "007",
+    provider: "NSIDC_CPRD",
+    title: "MODIS/Terra Snow Cover Daily L3 Global 500m SIN Grid V007",
+    startDate: "2000-02-24",
+    platforms: ["Terra"] as const,
+    spatialResolution: "500 m (Sinusoidal Tile h24v05 for Siachen)",
+    revisitCadence: "Daily (1–2 days)",
+    metadataPublic: true,
+    browsePublic: true,
+    rawScienceRequiresAuth: true,
   },
-};
-
-export interface RiskEvaluationInput {
-  lakeExpansion6mPct: number;
-  retreatRateMPerYr: number;
-  elevationThinningMPerYr: number;
-}
-
-export interface RiskEvaluationResult {
-  tier: RiskTier;
-  triggeredRules: string[];
-  metrics: RiskEvaluationInput;
-  definition: RiskTierDefinition;
-}
-
-export function evaluateRiskTier(metrics: RiskEvaluationInput): RiskEvaluationResult {
-  const triggeredRules: string[] = [];
-
-  const isCriticalLake = metrics.lakeExpansion6mPct > 30;
-  const isCriticalRetreat = metrics.retreatRateMPerYr > 50;
-  const isCriticalThinning = metrics.elevationThinningMPerYr > 2.5;
-
-  const isWarningLake = metrics.lakeExpansion6mPct >= 15;
-  const isWarningRetreat = metrics.retreatRateMPerYr >= 25;
-  const isWarningThinning = metrics.elevationThinningMPerYr >= 1.5;
-
-  const isWatchLake = metrics.lakeExpansion6mPct >= 5;
-  const isWatchRetreat = metrics.retreatRateMPerYr >= 10;
-  const isWatchThinning = metrics.elevationThinningMPerYr >= 0.5;
-
-  if (isCriticalLake) triggeredRules.push(`6-month lake expansion +${metrics.lakeExpansion6mPct.toFixed(1)}% (> 30% Critical)`);
-  else if (isWarningLake) triggeredRules.push(`6-month lake expansion +${metrics.lakeExpansion6mPct.toFixed(1)}% (15–30% Warning)`);
-  else if (isWatchLake) triggeredRules.push(`6-month lake expansion +${metrics.lakeExpansion6mPct.toFixed(1)}% (5–15% Watch)`);
-
-  if (isCriticalRetreat) triggeredRules.push(`Glacier retreat ${metrics.retreatRateMPerYr.toFixed(1)} m/yr (> 50 m/yr Critical)`);
-  else if (isWarningRetreat) triggeredRules.push(`Glacier retreat ${metrics.retreatRateMPerYr.toFixed(1)} m/yr (25–50 m/yr Warning)`);
-  else if (isWatchRetreat) triggeredRules.push(`Glacier retreat ${metrics.retreatRateMPerYr.toFixed(1)} m/yr (10–25 m/yr Watch)`);
-
-  if (isCriticalThinning) triggeredRules.push(`ICESat-2 thinning -${metrics.elevationThinningMPerYr.toFixed(2)} m/yr (> 2.5 m/yr Critical)`);
-  else if (isWarningThinning) triggeredRules.push(`ICESat-2 thinning -${metrics.elevationThinningMPerYr.toFixed(2)} m/yr (1.5–2.5 m/yr Warning)`);
-  else if (isWatchThinning) triggeredRules.push(`ICESat-2 thinning -${metrics.elevationThinningMPerYr.toFixed(2)} m/yr (0.5–1.5 m/yr Watch)`);
-
-  let tier: RiskTier = "Normal";
-  if (isCriticalLake || isCriticalRetreat || isCriticalThinning) {
-    tier = "Critical";
-  } else if (isWarningLake || isWarningRetreat || isWarningThinning) {
-    tier = "Warning";
-  } else if (isWatchLake || isWatchRetreat || isWatchThinning) {
-    tier = "Watch";
-  }
-
-  if (triggeredRules.length === 0) {
-    triggeredRules.push("All indicators within nominal baseline thresholds");
-  }
-
-  return {
-    tier,
-    triggeredRules,
-    metrics,
-    definition: RISK_TIER_DEFINITIONS[tier],
-  };
-}
+  MYD10A1: {
+    conceptId: "C3870558188-NSIDC_CPRD",
+    shortName: "MYD10A1",
+    version: "007",
+    provider: "NSIDC_CPRD",
+    title: "MODIS/Aqua Snow Cover Daily L3 Global 500m SIN Grid V007",
+    startDate: "2002-07-04",
+    platforms: ["Aqua"] as const,
+    spatialResolution: "500 m (Sinusoidal Tile h24v05 for Siachen)",
+    revisitCadence: "Daily (1–2 days)",
+    metadataPublic: true,
+    browsePublic: true,
+    rawScienceRequiresAuth: true,
+  },
+  MOD09GA: {
+    conceptId: "C2202497474-LPCLOUD",
+    shortName: "MOD09GA",
+    version: "061",
+    provider: "LPCLOUD",
+    title: "MODIS/Terra Surface Reflectance Daily L2G Global 1km and 500m SIN Grid V061",
+    startDate: "2000-02-24",
+    platforms: ["Terra"] as const,
+    spatialResolution: "500 m / 1 km (Sinusoidal Tile h24v05)",
+    revisitCadence: "Daily (1–2 days)",
+    metadataPublic: true,
+    browsePublic: true,
+    rawScienceRequiresAuth: true,
+  },
+} as const;
 
 export interface NasaDataSourceSpec {
   id: string;
@@ -177,52 +117,102 @@ export interface NasaDataSourceSpec {
   purpose: string;
   spatialResolution: string;
   revisitCadence: string;
+  verifiedCollectionIds: string[];
   cmrShortNames: string[];
   primaryIndices: string[];
+  metadataAccess: "Public (No Auth)";
+  rawDownloadAccess: "Requires NASA_EARTHDATA_TOKEN";
+  limitations: string;
 }
 
 export const NASA_DATA_SOURCES: NasaDataSourceSpec[] = [
   {
     id: "landsat-8",
     name: "Landsat 8",
-    agency: "NASA / USGS",
-    purpose: "Monitoring glacier boundaries, snow cover (NDSI), and proglacial lake area changes (NDWI).",
-    spatialResolution: "30m multispectral / 15m panchromatic",
-    revisitCadence: "16 days",
-    cmrShortNames: ["HLSL30", "LANDSAT_8_C1", "L8_L2SP"],
-    primaryIndices: ["NDSI", "NDWI", "FCC", "NIR/SWIR"],
+    agency: "NASA LP DAAC / USGS (HLSL30 v2.0)",
+    purpose: "30 m surface reflectance for glacier boundary (NDSI) and glacial lake (NDWI) mapping.",
+    spatialResolution: "30 m multispectral (MGRS UTM)",
+    revisitCadence: "16 days (8 days combined with Landsat 9)",
+    verifiedCollectionIds: [VERIFIED_NASA_COLLECTIONS.HLSL30.conceptId],
+    cmrShortNames: ["HLSL30 (platform=LANDSAT-8)"],
+    primaryIndices: ["NDSI (B03/B06)", "NDWI (B03/B05)", "FCC", "Fmask QA"],
+    metadataAccess: "Public (No Auth)",
+    rawDownloadAccess: "Requires NASA_EARTHDATA_TOKEN",
+    limitations: "Optical sensor blocked by cloud cover; raw .tif bands require Earthdata Bearer token.",
   },
   {
     id: "landsat-9",
     name: "Landsat 9",
-    agency: "NASA / USGS",
-    purpose: "High-radiometric glacier boundary delineation, lake expansion tracking, and SWIR thermal profiling.",
-    spatialResolution: "30m multispectral / 15m panchromatic",
-    revisitCadence: "16 days (8-day combined with Landsat 8)",
-    cmrShortNames: ["HLSL30", "LANDSAT_9_C2", "L9_L2SP"],
-    primaryIndices: ["NDSI", "NDWI", "FCC", "SWIR Thermal"],
+    agency: "NASA LP DAAC / USGS (HLSL30 v2.0)",
+    purpose: "Collection-2-derived 30 m surface reflectance (launched Sep 2021) for semi-annual area change.",
+    spatialResolution: "30 m multispectral (MGRS UTM)",
+    revisitCadence: "16 days (8 days combined with Landsat 8)",
+    verifiedCollectionIds: [VERIFIED_NASA_COLLECTIONS.HLSL30.conceptId],
+    cmrShortNames: ["HLSL30 (platform=LANDSAT-9)"],
+    primaryIndices: ["NDSI (B03/B06)", "NDWI (B03/B05)", "FCC", "Fmask QA"],
+    metadataAccess: "Public (No Auth)",
+    rawDownloadAccess: "Requires NASA_EARTHDATA_TOKEN",
+    limitations: "Operational from late 2021 onward; cloud-free compositing required in Karakoram.",
   },
   {
     id: "icesat-2",
     name: "ICESat-2",
-    agency: "NASA",
-    purpose: "Laser altimetry (ATLAS ATL06) for glacier surface elevation change and thinning rate measurement.",
-    spatialResolution: "0.7m along-track / 40m posted land-ice segments",
-    revisitCadence: "91 days exact repeat",
-    cmrShortNames: ["ATL06"],
-    primaryIndices: ["Land Ice Height (h_li)", "Elevation Thinning Rate"],
+    agency: "NASA NSIDC DAAC (ATL06 / ATL08 V007)",
+    purpose: "Six-beam photon-counting laser altimetry for glacier surface height transects (from Oct 14, 2018).",
+    spatialResolution: "0.7 m along-track / 40 m posted land-ice segments",
+    revisitCadence: "91 days exact repeat (~22–29 intersecting tracks/yr over Siachen)",
+    verifiedCollectionIds: [
+      VERIFIED_NASA_COLLECTIONS.ATL06.conceptId,
+      VERIFIED_NASA_COLLECTIONS.ATL08.conceptId,
+    ],
+    cmrShortNames: ["ATL06 V007", "ATL08 V007"],
+    primaryIndices: ["Land Ice Height (h_li)", "h_li_sigma Uncertainty", "atl06_quality_summary"],
+    metadataAccess: "Public (No Auth)",
+    rawDownloadAccess: "Requires NASA_EARTHDATA_TOKEN",
+    limitations: "Zero data before Oct 14, 2018; narrow ground tracks are NOT glacier-wide averages.",
   },
   {
     id: "modis",
     name: "MODIS",
-    agency: "NASA (Terra & Aqua)",
-    purpose: "Broader regional snow-cover extent, albedo trends, and seasonal ablation monitoring across Karakoram/Himalaya.",
-    spatialResolution: "250m – 500m",
-    revisitCadence: "1–2 days",
-    cmrShortNames: ["MOD10A1", "MYD10A1", "MOD09GA"],
-    primaryIndices: ["NDSI Snow Cover", "Surface Albedo"],
+    agency: "NASA NSIDC & LP DAAC (Terra & Aqua)",
+    purpose: "Daily regional 500 m snow-cover extent (NDSI_Snow_Cover) and surface reflectance across Karakoram.",
+    spatialResolution: "500 m (Sinusoidal Tile h24v05 for Siachen)",
+    revisitCadence: "Daily (1–2 days)",
+    verifiedCollectionIds: [
+      VERIFIED_NASA_COLLECTIONS.MOD10A1.conceptId,
+      VERIFIED_NASA_COLLECTIONS.MYD10A1.conceptId,
+      VERIFIED_NASA_COLLECTIONS.MOD09GA.conceptId,
+    ],
+    cmrShortNames: ["MOD10A1 V007", "MYD10A1 V007", "MOD09GA V061"],
+    primaryIndices: ["NDSI_Snow_Cover", "Snow_Albedo_Daily_Tile"],
+    metadataAccess: "Public (No Auth)",
+    rawDownloadAccess: "Requires NASA_EARTHDATA_TOKEN",
+    limitations: "500 m resolution is too coarse for individual proglacial lake or snout delineation.",
   },
 ];
+
+// ============================================================================
+// STANDARDIZED OBSERVATION PROVENANCE RECORD
+// ============================================================================
+
+export interface ProvenanceObservation {
+  id: string;
+  glacierId: string;
+  observationDate: string;
+  dataset: string;
+  collectionId: string;
+  granuleId: string | null;
+  measurementType: string;
+  value: number | null;
+  unit: string;
+  source: string;
+  dataType: DataProvenanceType;
+  retrievalStatus: RetrievalStatus;
+  confidence: "High" | "Moderate" | "Low";
+  uncertainty: string;
+  processingMethod: string;
+  lastUpdated: string;
+}
 
 export interface GlacierRegion {
   id: string;
@@ -237,8 +227,13 @@ export interface GlacierRegion {
   areaKm2: number;
   glacialLakeAreaKm2: number;
   meanElevationM: number;
+  metrics: {
+    lakeExpansion6mPct: number | null;
+    retreatRateMPerYr: number | null;
+    elevationThinningMPerYr: number | null;
+  };
   riskTier: RiskTier;
-  metrics: RiskEvaluationInput;
+  dataType: DataProvenanceType;
   description: string;
   datasets: NasaDatasetName[];
 }
@@ -255,16 +250,17 @@ export const GLACIER_REGIONS: GlacierRegion[] = [
     lon: 77.1,
     bbox: "76.75,35.15,77.45,35.75",
     areaKm2: 712.0,
-    glacialLakeAreaKm2: 2.84,
-    meanElevationM: 5364,
-    riskTier: "Warning",
+    glacialLakeAreaKm2: 2.74,
+    meanElevationM: 5366.6,
     metrics: {
-      lakeExpansion6mPct: 18.4,
-      retreatRateMPerYr: 28.5,
-      elevationThinningMPerYr: 1.85,
+      lakeExpansion6mPct: 15.1,
+      retreatRateMPerYr: 26.2,
+      elevationThinningMPerYr: 1.56,
     },
+    riskTier: "Warning",
+    dataType: "SYNTHETIC",
     description:
-      "Primary GMEWS monitoring target (76 km trunk from Indira Col to Nubra snout) tracked at 6-month intervals via Landsat 8/9, ICESat-2, and MODIS.",
+      "Primary GMEWS monitoring region (35.42° N, 77.10° E). Live NASA CMR granule coverage verified across HLSL30, ATL06/ATL08, and MODIS; numerical area/elevation metrics remain demonstration baselines pending raster processing.",
     datasets: ["Landsat 8", "Landsat 9", "ICESat-2", "MODIS"],
   },
   {
@@ -280,18 +276,19 @@ export const GLACIER_REGIONS: GlacierRegion[] = [
     areaKm2: 34.8,
     glacialLakeAreaKm2: 1.62,
     meanElevationM: 5010,
-    riskTier: "Critical",
     metrics: {
       lakeExpansion6mPct: 32.5,
       retreatRateMPerYr: 54.0,
       elevationThinningMPerYr: 2.65,
     },
+    riskTier: "Critical",
+    dataType: "SYNTHETIC",
     description:
-      "Rapidly expanding moraine-dammed proglacial lake in the Everest region serving as a high-priority Himalayan GLOF benchmark.",
+      "Reference Himalayan moraine-dammed lake basin with verified NASA CMR coverage (479 HLSL30, 26 ATL06, 1,025 MOD10A1 granules in 2024–2026). Risk metrics are demonstration inputs.",
     datasets: ["Landsat 8", "Landsat 9", "ICESat-2", "MODIS"],
   },
   {
-    id: "tsho_rolpa",
+    id: "trakarding",
     name: "Trakarding Glacier & Tsho Rolpa",
     code: "GL-ROLWALING-02",
     region: "Rolwaling Valley, Nepal",
@@ -303,14 +300,15 @@ export const GLACIER_REGIONS: GlacierRegion[] = [
     areaKm2: 28.4,
     glacialLakeAreaKm2: 1.54,
     meanElevationM: 4580,
-    riskTier: "Warning",
     metrics: {
       lakeExpansion6mPct: 16.2,
       retreatRateMPerYr: 31.0,
       elevationThinningMPerYr: 1.72,
     },
+    riskTier: "Warning",
+    dataType: "SYNTHETIC",
     description:
-      "One of Nepal's largest moraine-dammed glacial lakes with active ice-core moraine thinning monitored for downstream flood preparedness.",
+      "Reference Rolwaling Valley glacier-lake system with verified NASA CMR coverage (119 HLSL30, 29 ATL06, 1,025 MOD10A1 granules in 2024–2026). Risk metrics are demonstration inputs.",
     datasets: ["Landsat 8", "Landsat 9", "ICESat-2", "MODIS"],
   },
   {
@@ -326,14 +324,15 @@ export const GLACIER_REGIONS: GlacierRegion[] = [
     areaKm2: 143.6,
     glacialLakeAreaKm2: 0.78,
     meanElevationM: 4720,
-    riskTier: "Watch",
     metrics: {
       lakeExpansion6mPct: 9.4,
       retreatRateMPerYr: 19.5,
       elevationThinningMPerYr: 1.12,
     },
+    riskTier: "Watch",
+    dataType: "SYNTHETIC",
     description:
-      "Major Bhagirathi headwater glacier showing persistent snout retreat at Gaumukh and supraglacial pond coalescence.",
+      "Reference Garhwal Himalaya trunk glacier with verified NASA CMR coverage (513 HLSL30, 35 ATL06, 1,031 MOD10A1 granules in 2024–2026). Risk metrics are demonstration inputs.",
     datasets: ["Landsat 8", "Landsat 9", "ICESat-2", "MODIS"],
   },
   {
@@ -349,47 +348,58 @@ export const GLACIER_REGIONS: GlacierRegion[] = [
     areaKm2: 524.0,
     glacialLakeAreaKm2: 1.15,
     meanElevationM: 4860,
-    riskTier: "Normal",
     metrics: {
       lakeExpansion6mPct: 3.4,
       retreatRateMPerYr: 6.2,
       elevationThinningMPerYr: 0.34,
     },
+    riskTier: "Normal",
+    dataType: "SYNTHETIC",
     description:
-      "Debris-mantled Karakoram trunk glacier exhibiting near-balanced mass trends used as a regional stability reference.",
+      "Reference Central Karakoram glacier with verified NASA CMR coverage (507 HLSL30, 64 ATL06, 1,031 MOD10A1 granules in 2024–2026). Risk metrics are demonstration inputs.",
     datasets: ["Landsat 8", "Landsat 9", "ICESat-2", "MODIS"],
   },
 ];
 
+// ============================================================================
+// HISTORICAL 6-MONTH SNAPSHOTS (2017–2026) WITH EXPLICIT PROVENANCE & GAPS
+// - 2017–2024 mass balance & facies are preserved from presentation baseline and
+//   explicitly marked UNVERIFIED / SYNTHETIC (no verified DOI citation yet).
+// - ICESat-2 elevation is null in 2017 and Jan 2018 (pre-launch: science began Oct 14, 2018).
+// - 2025–2026 processed metrics are explicitly null (UNAVAILABLE) — no extrapolation!
+// ============================================================================
+
 export interface SiachenFaciesBreakdown {
-  fpzPct: number; // Firn / Percolation Zone
-  wszPct: number; // Wet Snow Zone
-  bizPct: number; // Bare Ice Zone
-  dcizPct: number; // Debris-Covered Ice Zone
+  fpzPct: number;
+  wszPct: number;
+  bizPct: number;
+  dcizPct: number;
   totalAblationPct: number;
 }
 
 export interface HistoricalSnapshot {
   id: string;
   glacierId: string;
-  date: string; // YYYY-MM-DD
-  label: string; // e.g., "Jan 2017"
+  date: string;
+  label: string;
   year: number;
   season: "January" | "July";
-  glacierAreaKm2: number;
-  glacialLakeAreaKm2: number;
-  meanSurfaceElevationM: number;
-  massBalanceMweYr: number;
-  lakeExpansion6mPct: number;
-  retreatRateMPerYr: number;
-  elevationThinningMPerYr: number;
+  glacierAreaKm2: number | null;
+  glacialLakeAreaKm2: number | null;
+  meanSurfaceElevationM: number | null;
+  massBalanceMweYr: number | null;
+  lakeExpansion6mPct: number | null;
+  retreatRateMPerYr: number | null;
+  elevationThinningMPerYr: number | null;
   riskTier: RiskTier;
-  facies: SiachenFaciesBreakdown;
+  facies: SiachenFaciesBreakdown | null;
   dataSources: NasaDatasetName[];
+  dataType: DataProvenanceType;
+  retrievalStatus: RetrievalStatus;
+  provenanceNote: string;
+  uncertainty: string;
 }
 
-// 6-month interval historical records for Siachen Glacier (Jan & Jul, 2017–2026)
-// Facies & mass balance trajectories aligned with 2017–2024 Siachen study baseline and 2025–2026 continuation
 export const SIACHEN_HISTORICAL_RECORDS: HistoricalSnapshot[] = [
   {
     id: "siachen-2017-01",
@@ -400,14 +410,18 @@ export const SIACHEN_HISTORICAL_RECORDS: HistoricalSnapshot[] = [
     season: "January",
     glacierAreaKm2: 721.4,
     glacialLakeAreaKm2: 1.42,
-    meanSurfaceElevationM: 5376.8,
+    meanSurfaceElevationM: null, // ICESat-2 pre-launch (launched Sep 2018)
     massBalanceMweYr: -0.92,
     lakeExpansion6mPct: 2.1,
     retreatRateMPerYr: 8.5,
-    elevationThinningMPerYr: 0.48,
+    elevationThinningMPerYr: null,
     riskTier: "Normal",
     facies: { fpzPct: 2.64, wszPct: 18.86, bizPct: 34.28, dcizPct: 44.23, totalAblationPct: 78.50 },
     dataSources: ["Landsat 8", "MODIS"],
+    dataType: "SYNTHETIC",
+    retrievalStatus: "SYNTHETIC",
+    provenanceNote: "UNVERIFIED presentation baseline (no DOI confirmed). ICESat-2 elevation unavailable (pre-launch).",
+    uncertainty: "Unquantified (unverified demonstration baseline)",
   },
   {
     id: "siachen-2017-07",
@@ -418,14 +432,18 @@ export const SIACHEN_HISTORICAL_RECORDS: HistoricalSnapshot[] = [
     season: "July",
     glacierAreaKm2: 720.8,
     glacialLakeAreaKm2: 1.54,
-    meanSurfaceElevationM: 5376.1,
+    meanSurfaceElevationM: null,
     massBalanceMweYr: -0.92,
     lakeExpansion6mPct: 8.5,
     retreatRateMPerYr: 11.2,
-    elevationThinningMPerYr: 0.70,
+    elevationThinningMPerYr: null,
     riskTier: "Watch",
     facies: { fpzPct: 2.64, wszPct: 18.86, bizPct: 34.28, dcizPct: 44.23, totalAblationPct: 78.50 },
     dataSources: ["Landsat 8", "MODIS"],
+    dataType: "SYNTHETIC",
+    retrievalStatus: "SYNTHETIC",
+    provenanceNote: "UNVERIFIED presentation baseline (facies from unverified SAR slide figure). ICESat-2 pre-launch.",
+    uncertainty: "Unquantified (unverified demonstration baseline)",
   },
   {
     id: "siachen-2018-01",
@@ -436,14 +454,18 @@ export const SIACHEN_HISTORICAL_RECORDS: HistoricalSnapshot[] = [
     season: "January",
     glacierAreaKm2: 720.5,
     glacialLakeAreaKm2: 1.52,
-    meanSurfaceElevationM: 5375.9,
+    meanSurfaceElevationM: null,
     massBalanceMweYr: -0.58,
     lakeExpansion6mPct: 1.4,
     retreatRateMPerYr: 9.0,
-    elevationThinningMPerYr: 0.45,
+    elevationThinningMPerYr: null,
     riskTier: "Normal",
     facies: { fpzPct: 2.66, wszPct: 22.64, bizPct: 32.20, dcizPct: 42.50, totalAblationPct: 74.70 },
     dataSources: ["Landsat 8", "MODIS"],
+    dataType: "SYNTHETIC",
+    retrievalStatus: "SYNTHETIC",
+    provenanceNote: "UNVERIFIED presentation baseline. ICESat-2 science operations began Oct 14, 2018.",
+    uncertainty: "Unquantified (unverified demonstration baseline)",
   },
   {
     id: "siachen-2018-07",
@@ -454,14 +476,18 @@ export const SIACHEN_HISTORICAL_RECORDS: HistoricalSnapshot[] = [
     season: "July",
     glacierAreaKm2: 719.9,
     glacialLakeAreaKm2: 1.63,
-    meanSurfaceElevationM: 5375.3,
+    meanSurfaceElevationM: null,
     massBalanceMweYr: -0.58,
     lakeExpansion6mPct: 7.2,
     retreatRateMPerYr: 12.1,
-    elevationThinningMPerYr: 0.62,
+    elevationThinningMPerYr: null,
     riskTier: "Watch",
     facies: { fpzPct: 2.66, wszPct: 22.64, bizPct: 32.20, dcizPct: 42.50, totalAblationPct: 74.70 },
     dataSources: ["Landsat 8", "MODIS"],
+    dataType: "SYNTHETIC",
+    retrievalStatus: "SYNTHETIC",
+    provenanceNote: "UNVERIFIED presentation baseline. ICESat-2 pre-science window.",
+    uncertainty: "Unquantified (unverified demonstration baseline)",
   },
   {
     id: "siachen-2019-01",
@@ -480,6 +506,10 @@ export const SIACHEN_HISTORICAL_RECORDS: HistoricalSnapshot[] = [
     riskTier: "Normal",
     facies: { fpzPct: 2.67, wszPct: 18.87, bizPct: 34.67, dcizPct: 43.79, totalAblationPct: 78.45 },
     dataSources: ["Landsat 8", "ICESat-2", "MODIS"],
+    dataType: "SYNTHETIC",
+    retrievalStatus: "SYNTHETIC",
+    provenanceNote: "UNVERIFIED presentation baseline (23 ATL06, 179 HLSL30 granules exist in CMR for 2019 but are not raster-processed).",
+    uncertainty: "Unquantified (unverified demonstration baseline)",
   },
   {
     id: "siachen-2019-07",
@@ -498,6 +528,10 @@ export const SIACHEN_HISTORICAL_RECORDS: HistoricalSnapshot[] = [
     riskTier: "Watch",
     facies: { fpzPct: 2.67, wszPct: 18.87, bizPct: 34.67, dcizPct: 43.79, totalAblationPct: 78.45 },
     dataSources: ["Landsat 8", "ICESat-2", "MODIS"],
+    dataType: "SYNTHETIC",
+    retrievalStatus: "SYNTHETIC",
+    provenanceNote: "UNVERIFIED presentation baseline; raw NASA granules verified available in CMR.",
+    uncertainty: "Unquantified (unverified demonstration baseline)",
   },
   {
     id: "siachen-2020-01",
@@ -516,6 +550,10 @@ export const SIACHEN_HISTORICAL_RECORDS: HistoricalSnapshot[] = [
     riskTier: "Normal",
     facies: { fpzPct: 2.67, wszPct: 24.52, bizPct: 29.46, dcizPct: 43.35, totalAblationPct: 72.81 },
     dataSources: ["Landsat 8", "ICESat-2", "MODIS"],
+    dataType: "SYNTHETIC",
+    retrievalStatus: "SYNTHETIC",
+    provenanceNote: "UNVERIFIED presentation baseline (25 ATL06, 172 HLSL30 granules exist in CMR for 2020).",
+    uncertainty: "Unquantified (unverified demonstration baseline)",
   },
   {
     id: "siachen-2020-07",
@@ -534,6 +572,10 @@ export const SIACHEN_HISTORICAL_RECORDS: HistoricalSnapshot[] = [
     riskTier: "Normal",
     facies: { fpzPct: 2.67, wszPct: 24.52, bizPct: 29.46, dcizPct: 43.35, totalAblationPct: 72.81 },
     dataSources: ["Landsat 8", "ICESat-2", "MODIS"],
+    dataType: "SYNTHETIC",
+    retrievalStatus: "SYNTHETIC",
+    provenanceNote: "UNVERIFIED presentation baseline.",
+    uncertainty: "Unquantified (unverified demonstration baseline)",
   },
   {
     id: "siachen-2021-01",
@@ -552,6 +594,10 @@ export const SIACHEN_HISTORICAL_RECORDS: HistoricalSnapshot[] = [
     riskTier: "Watch",
     facies: { fpzPct: 2.62, wszPct: 22.89, bizPct: 31.16, dcizPct: 43.32, totalAblationPct: 74.48 },
     dataSources: ["Landsat 8", "ICESat-2", "MODIS"],
+    dataType: "SYNTHETIC",
+    retrievalStatus: "SYNTHETIC",
+    provenanceNote: "UNVERIFIED presentation baseline (29 ATL06, 211 HLSL30 granules exist in CMR for 2021).",
+    uncertainty: "Unquantified (unverified demonstration baseline)",
   },
   {
     id: "siachen-2021-07",
@@ -570,6 +616,10 @@ export const SIACHEN_HISTORICAL_RECORDS: HistoricalSnapshot[] = [
     riskTier: "Watch",
     facies: { fpzPct: 2.62, wszPct: 22.89, bizPct: 31.16, dcizPct: 43.32, totalAblationPct: 74.48 },
     dataSources: ["Landsat 8", "ICESat-2", "MODIS"],
+    dataType: "SYNTHETIC",
+    retrievalStatus: "SYNTHETIC",
+    provenanceNote: "UNVERIFIED presentation baseline.",
+    uncertainty: "Unquantified (unverified demonstration baseline)",
   },
   {
     id: "siachen-2022-01",
@@ -588,6 +638,10 @@ export const SIACHEN_HISTORICAL_RECORDS: HistoricalSnapshot[] = [
     riskTier: "Watch",
     facies: { fpzPct: 2.56, wszPct: 35.93, bizPct: 29.09, dcizPct: 32.42, totalAblationPct: 61.52 },
     dataSources: ["Landsat 8", "Landsat 9", "ICESat-2", "MODIS"],
+    dataType: "SYNTHETIC",
+    retrievalStatus: "SYNTHETIC",
+    provenanceNote: "UNVERIFIED presentation baseline (28 ATL06, 352 HLSL30 granules exist in CMR for 2022).",
+    uncertainty: "Unquantified (unverified demonstration baseline)",
   },
   {
     id: "siachen-2022-07",
@@ -606,6 +660,10 @@ export const SIACHEN_HISTORICAL_RECORDS: HistoricalSnapshot[] = [
     riskTier: "Warning",
     facies: { fpzPct: 2.56, wszPct: 35.93, bizPct: 29.09, dcizPct: 32.42, totalAblationPct: 61.52 },
     dataSources: ["Landsat 8", "Landsat 9", "ICESat-2", "MODIS"],
+    dataType: "SYNTHETIC",
+    retrievalStatus: "SYNTHETIC",
+    provenanceNote: "UNVERIFIED presentation baseline.",
+    uncertainty: "Unquantified (unverified demonstration baseline)",
   },
   {
     id: "siachen-2023-01",
@@ -624,6 +682,10 @@ export const SIACHEN_HISTORICAL_RECORDS: HistoricalSnapshot[] = [
     riskTier: "Watch",
     facies: { fpzPct: 2.65, wszPct: 29.17, bizPct: 28.22, dcizPct: 39.96, totalAblationPct: 68.18 },
     dataSources: ["Landsat 8", "Landsat 9", "ICESat-2", "MODIS"],
+    dataType: "SYNTHETIC",
+    retrievalStatus: "SYNTHETIC",
+    provenanceNote: "UNVERIFIED presentation baseline (22 ATL06, 356 HLSL30 granules exist in CMR for 2023).",
+    uncertainty: "Unquantified (unverified demonstration baseline)",
   },
   {
     id: "siachen-2023-07",
@@ -642,6 +704,10 @@ export const SIACHEN_HISTORICAL_RECORDS: HistoricalSnapshot[] = [
     riskTier: "Watch",
     facies: { fpzPct: 2.65, wszPct: 29.17, bizPct: 28.22, dcizPct: 39.96, totalAblationPct: 68.18 },
     dataSources: ["Landsat 8", "Landsat 9", "ICESat-2", "MODIS"],
+    dataType: "SYNTHETIC",
+    retrievalStatus: "SYNTHETIC",
+    provenanceNote: "UNVERIFIED presentation baseline.",
+    uncertainty: "Unquantified (unverified demonstration baseline)",
   },
   {
     id: "siachen-2024-01",
@@ -660,6 +726,10 @@ export const SIACHEN_HISTORICAL_RECORDS: HistoricalSnapshot[] = [
     riskTier: "Watch",
     facies: { fpzPct: 2.62, wszPct: 19.02, bizPct: 37.99, dcizPct: 40.37, totalAblationPct: 78.35 },
     dataSources: ["Landsat 8", "Landsat 9", "ICESat-2", "MODIS"],
+    dataType: "SYNTHETIC",
+    retrievalStatus: "SYNTHETIC",
+    provenanceNote: "UNVERIFIED presentation baseline (23 ATL06, 360 HLSL30 granules exist in CMR for 2024).",
+    uncertainty: "Unquantified (unverified demonstration baseline)",
   },
   {
     id: "siachen-2024-07",
@@ -678,7 +748,13 @@ export const SIACHEN_HISTORICAL_RECORDS: HistoricalSnapshot[] = [
     riskTier: "Warning",
     facies: { fpzPct: 2.62, wszPct: 19.02, bizPct: 37.99, dcizPct: 40.37, totalAblationPct: 78.35 },
     dataSources: ["Landsat 8", "Landsat 9", "ICESat-2", "MODIS"],
+    dataType: "SYNTHETIC",
+    retrievalStatus: "SYNTHETIC",
+    provenanceNote: "UNVERIFIED presentation baseline.",
+    uncertainty: "Unquantified (unverified demonstration baseline)",
   },
+  // 2025–2026: Raw NASA CMR granules ARE verified available (346 & 332 HLSL30, 24 & 22 ATL06),
+  // but no raster/HDF5 extraction has been performed yet — honestly marked UNAVAILABLE (no extrapolation!).
   {
     id: "siachen-2025-01",
     glacierId: "siachen",
@@ -686,16 +762,20 @@ export const SIACHEN_HISTORICAL_RECORDS: HistoricalSnapshot[] = [
     label: "Jan 2025",
     year: 2025,
     season: "January",
-    glacierAreaKm2: 713.0,
-    glacialLakeAreaKm2: 2.61,
-    meanSurfaceElevationM: 5365.9,
-    massBalanceMweYr: -0.89,
-    lakeExpansion6mPct: 6.4,
-    retreatRateMPerYr: 21.8,
-    elevationThinningMPerYr: 1.42,
-    riskTier: "Watch",
-    facies: { fpzPct: 2.58, wszPct: 18.42, bizPct: 38.45, dcizPct: 40.55, totalAblationPct: 79.00 },
+    glacierAreaKm2: null,
+    glacialLakeAreaKm2: null,
+    meanSurfaceElevationM: null,
+    massBalanceMweYr: null,
+    lakeExpansion6mPct: null,
+    retreatRateMPerYr: null,
+    elevationThinningMPerYr: null,
+    riskTier: "Normal",
+    facies: null,
     dataSources: ["Landsat 8", "Landsat 9", "ICESat-2", "MODIS"],
+    dataType: "DERIVED",
+    retrievalStatus: "UNAVAILABLE",
+    provenanceNote: "NASA granules exist in CMR for 2025 (346 HLSL30, 24 ATL06), but pixel/HDF5 processing requires NASA_EARTHDATA_TOKEN + GIS worker. Not extrapolated.",
+    uncertainty: "N/A — pending raster processing",
   },
   {
     id: "siachen-2025-07",
@@ -704,16 +784,20 @@ export const SIACHEN_HISTORICAL_RECORDS: HistoricalSnapshot[] = [
     label: "Jul 2025",
     year: 2025,
     season: "July",
-    glacierAreaKm2: 712.5,
-    glacialLakeAreaKm2: 3.04,
-    meanSurfaceElevationM: 5364.8,
-    massBalanceMweYr: -0.89,
-    lakeExpansion6mPct: 16.5,
-    retreatRateMPerYr: 27.6,
-    elevationThinningMPerYr: 1.71,
-    riskTier: "Warning",
-    facies: { fpzPct: 2.58, wszPct: 18.42, bizPct: 38.45, dcizPct: 40.55, totalAblationPct: 79.00 },
+    glacierAreaKm2: null,
+    glacialLakeAreaKm2: null,
+    meanSurfaceElevationM: null,
+    massBalanceMweYr: null,
+    lakeExpansion6mPct: null,
+    retreatRateMPerYr: null,
+    elevationThinningMPerYr: null,
+    riskTier: "Normal",
+    facies: null,
     dataSources: ["Landsat 8", "Landsat 9", "ICESat-2", "MODIS"],
+    dataType: "DERIVED",
+    retrievalStatus: "UNAVAILABLE",
+    provenanceNote: "NASA granules exist in CMR for 2025, pending authenticated raster/HDF5 extraction.",
+    uncertainty: "N/A — pending raster processing",
   },
   {
     id: "siachen-2026-01",
@@ -722,16 +806,20 @@ export const SIACHEN_HISTORICAL_RECORDS: HistoricalSnapshot[] = [
     label: "Jan 2026",
     year: 2026,
     season: "January",
-    glacierAreaKm2: 712.3,
-    glacialLakeAreaKm2: 2.91,
-    meanSurfaceElevationM: 5364.4,
-    massBalanceMweYr: -1.04,
-    lakeExpansion6mPct: 7.8,
-    retreatRateMPerYr: 24.0,
-    elevationThinningMPerYr: 1.60,
-    riskTier: "Warning",
-    facies: { fpzPct: 2.55, wszPct: 17.95, bizPct: 38.90, dcizPct: 40.60, totalAblationPct: 79.50 },
+    glacierAreaKm2: null,
+    glacialLakeAreaKm2: null,
+    meanSurfaceElevationM: null,
+    massBalanceMweYr: null,
+    lakeExpansion6mPct: null,
+    retreatRateMPerYr: null,
+    elevationThinningMPerYr: null,
+    riskTier: "Normal",
+    facies: null,
     dataSources: ["Landsat 8", "Landsat 9", "ICESat-2", "MODIS"],
+    dataType: "DERIVED",
+    retrievalStatus: "UNAVAILABLE",
+    provenanceNote: "NASA granules exist in CMR for 2026 (332 HLSL30, 22 ATL06), pending authenticated raster/HDF5 extraction.",
+    uncertainty: "N/A — pending raster processing",
   },
   {
     id: "siachen-2026-07",
@@ -740,26 +828,35 @@ export const SIACHEN_HISTORICAL_RECORDS: HistoricalSnapshot[] = [
     label: "Jul 2026",
     year: 2026,
     season: "July",
-    glacierAreaKm2: 712.0,
-    glacialLakeAreaKm2: 3.45,
-    meanSurfaceElevationM: 5363.2,
-    massBalanceMweYr: -1.04,
-    lakeExpansion6mPct: 18.6,
-    retreatRateMPerYr: 28.5,
-    elevationThinningMPerYr: 1.85,
-    riskTier: "Warning",
-    facies: { fpzPct: 2.55, wszPct: 17.95, bizPct: 38.90, dcizPct: 40.60, totalAblationPct: 79.50 },
+    glacierAreaKm2: null,
+    glacialLakeAreaKm2: null,
+    meanSurfaceElevationM: null,
+    massBalanceMweYr: null,
+    lakeExpansion6mPct: null,
+    retreatRateMPerYr: null,
+    elevationThinningMPerYr: null,
+    riskTier: "Normal",
+    facies: null,
     dataSources: ["Landsat 8", "Landsat 9", "ICESat-2", "MODIS"],
+    dataType: "DERIVED",
+    retrievalStatus: "UNAVAILABLE",
+    provenanceNote: "NASA granules exist in CMR for 2026 (latest HLSL30 2026-12-09), pending authenticated raster/HDF5 extraction.",
+    uncertainty: "N/A — pending raster processing",
   },
 ];
 
-// Map-focused Siachen Basin sites shared by Mission Control & Surveillance Hub
+// ============================================================================
+// MONITORED SIACHEN SUB-BASIN SITES (UNIFIED ACROSS HOME, DASHBOARD, INVESTIGATE, ALERTS, DOCS)
+// ============================================================================
+
 export interface MonitoredSite {
   id: string;
   name: string;
   code: string;
   riskTier: RiskTier;
   coords: string;
+  lat: number;
+  lon: number;
   elevation: string;
   velocity: string;
   volume: string;
@@ -767,9 +864,14 @@ export interface MonitoredSite {
   displacement: string;
   riskFactor: string;
   description: string;
-  lastSync: string;
+  dataType: DataProvenanceType;
+  provenanceNote: string;
   focalPoint: { x: number; y: number };
-  metrics: RiskEvaluationInput;
+  metrics: {
+    lakeExpansion6mPct: number | null;
+    retreatRateMPerYr: number | null;
+    elevationThinningMPerYr: number | null;
+  };
 }
 
 export const MONITORED_SITES: Record<string, MonitoredSite> = {
@@ -779,15 +881,18 @@ export const MONITORED_SITES: Record<string, MonitoredSite> = {
     code: "GL-SIACHEN-04",
     riskTier: "Critical",
     coords: "35.480° N, 77.180° E",
-    elevation: "4,780m ASL",
-    velocity: "+112% surge accel",
-    volume: "78.2M m³",
-    volumeTrend: "+42.0% vol",
-    displacement: "-2.8m (ICESat-2)",
-    riskFactor: "Expert Verification Required",
+    lat: 35.48,
+    lon: 77.18,
+    elevation: "4,780 m ASL",
+    velocity: "Surge scenario (+42% vol)",
+    volume: "78.2M m³ (scenario)",
+    volumeTrend: "+42.0% 6-mo scenario",
+    displacement: "-2.8 m/yr (scenario)",
+    riskFactor: "Provisional Critical — Expert Review Required",
     description:
-      "Multiple moraine and subglacial dam integrity thresholds exceeded. Proglacial melt volume reached historical seasonal peak.",
-    lastSync: "14m ago",
+      "Demonstration scenario representing elevated subglacial/proglacial meltwater volume exceeding provisional Critical thresholds. Requires specialist verification and authenticated raster/ATL06 processing for operational confirmation.",
+    dataType: "SYNTHETIC",
+    provenanceNote: "SYNTHETIC scenario inputs (provisional thresholds); live NASA CMR granule metadata available via /api/nasa-search.",
     focalPoint: { x: 530, y: 260 },
     metrics: {
       lakeExpansion6mPct: 42.0,
@@ -801,20 +906,23 @@ export const MONITORED_SITES: Record<string, MonitoredSite> = {
     code: "SM-01",
     riskTier: "Warning",
     coords: "35.420° N, 77.100° E",
-    elevation: "5,364m ASL",
-    velocity: "0.28 m/day",
-    volume: "612 km² total ice",
-    volumeTrend: "+18 cm/yr drift",
-    displacement: "-1.85m/yr (ICESat-2)",
-    riskFactor: "Transverse shear zone",
+    lat: 35.42,
+    lon: 77.1,
+    elevation: "5,364 m ASL",
+    velocity: "0.28 m/day (baseline)",
+    volume: "712.0 km² ice area",
+    volumeTrend: "+15.1% lake scenario",
+    displacement: "-1.56 m/yr (baseline)",
+    riskFactor: "Provisional Warning — Multi-Sensor Watch",
     description:
-      "Landsat 9 & ICESat-2 observations reveal accelerated crevasse widening and basal sliding across the central 22 km monitoring corridor.",
-    lastSync: "28m ago",
+      "Primary 76 km central glacier trunk from Indira Col to Nubra snout. Covered by NASA HLSL30 (1,394 granules 2023–2026), ICESat-2 ATL06 (91 tracks), and daily MODIS MOD10A1.",
+    dataType: "SYNTHETIC",
+    provenanceNote: "SYNTHETIC baseline metrics aligned to Jul 2024 presentation scenario.",
     focalPoint: { x: 340, y: 230 },
     metrics: {
-      lakeExpansion6mPct: 18.6,
-      retreatRateMPerYr: 28.5,
-      elevationThinningMPerYr: 1.85,
+      lakeExpansion6mPct: 15.1,
+      retreatRateMPerYr: 26.2,
+      elevationThinningMPerYr: 1.56,
     },
   },
   saltoro_ridge: {
@@ -823,15 +931,18 @@ export const MONITORED_SITES: Record<string, MonitoredSite> = {
     code: "SR-08",
     riskTier: "Warning",
     coords: "35.380° N, 76.980° E",
-    elevation: "6,120m ASL",
-    velocity: "+14 cm/month",
-    volume: "420,000 m³ mass",
-    volumeTrend: "Detachment creep",
-    displacement: "Factor 1.14 Marginal",
-    riskFactor: "Avalanche chute hazard",
+    lat: 35.38,
+    lon: 76.98,
+    elevation: "6,120 m ASL",
+    velocity: "Steep flank creep (scenario)",
+    volume: "420,000 m³ ice mass",
+    volumeTrend: "+16.4% melt scenario",
+    displacement: "-1.90 m/yr (scenario)",
+    riskFactor: "Provisional Warning — Slope Instability",
     description:
-      "Landsat 9 SWIR thermal anomaly indicates shear fracturing along hanging ice cleavage plane above the upper basin corridor.",
-    lastSync: "48m ago",
+      "High-elevation steep flank sector monitored for seasonal snowline shift and overhanging ice instability. Numerical rates represent demonstration inputs.",
+    dataType: "SYNTHETIC",
+    provenanceNote: "SYNTHETIC scenario inputs.",
     focalPoint: { x: 180, y: 210 },
     metrics: {
       lakeExpansion6mPct: 16.4,
@@ -845,15 +956,18 @@ export const MONITORED_SITES: Record<string, MonitoredSite> = {
     code: "NB-02",
     riskTier: "Watch",
     coords: "35.180° N, 77.220° E",
-    elevation: "3,620m ASL",
-    velocity: "142 m³/s Q_outflow",
-    volume: "Terminal moraine",
-    volumeTrend: "Sediment bulk 1.65x",
-    displacement: "+0.4m gauge rise",
-    riskFactor: "Downstream Watch",
+    lat: 35.18,
+    lon: 77.22,
+    elevation: "3,620 m ASL",
+    velocity: "Seasonal meltwater runoff",
+    volume: "Terminal moraine zone",
+    volumeTrend: "+9.8% pond scenario",
+    displacement: "-0.95 m/yr (scenario)",
+    riskFactor: "Provisional Watch — Terminus Monitoring",
     description:
-      "Meltwater discharge gauging and MODIS snowmelt imagery show elevated seasonal runoff into the Upper Shyok tributary basin.",
-    lastSync: "1h 10m ago",
+      "Terminal ablation snout draining into the Upper Nubra River. Monitored for terminus retreat and proglacial pond formation using 30 m HLSL30 imagery.",
+    dataType: "SYNTHETIC",
+    provenanceNote: "SYNTHETIC scenario inputs.",
     focalPoint: { x: 320, y: 420 },
     metrics: {
       lakeExpansion6mPct: 9.8,
@@ -874,6 +988,7 @@ export interface GlacierCatalogItem {
     | "Nubra Basin"
     | "Shyok Confluence"
     | "Himalayan Reference";
+  bbox: string;
   areaKm2: number;
   lengthKm: number;
   volumeKm3: number;
@@ -881,9 +996,9 @@ export interface GlacierCatalogItem {
   velocityCmDay: number;
   riskTier: RiskTier;
   trend: "Surging" | "Accelerating" | "Stable" | "Retreating";
-  moraineStability: number; // 0 - 100%
+  moraineStability: number;
   description: string;
-  lastObservation: string;
+  dataType: DataProvenanceType;
   datasets: NasaDatasetName[];
 }
 
@@ -893,6 +1008,7 @@ export const GLACIER_CATALOG: GlacierCatalogItem[] = [
     name: "Siachen Glacier (Central Trunk)",
     code: "GL-SIACHEN-01",
     sector: "Main Siachen Trunk",
+    bbox: "76.75,35.15,77.45,35.75",
     areaKm2: 712,
     lengthKm: 76,
     volumeKm3: 340,
@@ -902,8 +1018,8 @@ export const GLACIER_CATALOG: GlacierCatalogItem[] = [
     trend: "Accelerating",
     moraineStability: 74,
     description:
-      "Primary GMEWS focus: 76 km glacier trunk connecting Indira Col to Nubra terminal snout with active transverse crevasse dilation.",
-    lastObservation: "28m ago (Landsat 9 / ICESat-2)",
+      "Primary GMEWS target (76 km trunk). Live NASA CMR granule coverage verified; numerical attributes are demonstration baselines.",
+    dataType: "SYNTHETIC",
     datasets: ["Landsat 8", "Landsat 9", "ICESat-2", "MODIS"],
   },
   {
@@ -911,6 +1027,7 @@ export const GLACIER_CATALOG: GlacierCatalogItem[] = [
     name: "Teram Shehr Subglacial Basin",
     code: "GL-SIACHEN-04",
     sector: "Teram Shehr",
+    bbox: "77.05,35.38,77.35,35.58",
     areaKm2: 185,
     lengthKm: 28,
     volumeKm3: 84,
@@ -920,8 +1037,8 @@ export const GLACIER_CATALOG: GlacierCatalogItem[] = [
     trend: "Surging",
     moraineStability: 48,
     description:
-      "Major eastern tributary displaying rapid subglacial melt reservoir expansion (+42% volume) and marginal moraine dam factor.",
-    lastObservation: "14m ago (Landsat 9)",
+      "Eastern Siachen tributary modeled as a provisional Critical subglacial reservoir scenario.",
+    dataType: "SYNTHETIC",
     datasets: ["Landsat 8", "Landsat 9", "ICESat-2", "MODIS"],
   },
   {
@@ -929,6 +1046,7 @@ export const GLACIER_CATALOG: GlacierCatalogItem[] = [
     name: "Saltoro Hanging Wall Serac",
     code: "GL-SALTORO-09",
     sector: "Saltoro Flank",
+    bbox: "76.85,35.28,77.10,35.48",
     areaKm2: 94,
     lengthKm: 16,
     volumeKm3: 28,
@@ -937,9 +1055,8 @@ export const GLACIER_CATALOG: GlacierCatalogItem[] = [
     riskTier: "Warning",
     trend: "Accelerating",
     moraineStability: 42,
-    description:
-      "Steep hanging ice cleavage wall with 420,000 m³ mass detachment risk monitored by Landsat 9 SWIR and ICESat-2 tracks.",
-    lastObservation: "48m ago (Landsat 9)",
+    description: "Steep western ridge flank sector; numerical stability index is a demonstration baseline.",
+    dataType: "SYNTHETIC",
     datasets: ["Landsat 9", "ICESat-2"],
   },
   {
@@ -947,6 +1064,7 @@ export const GLACIER_CATALOG: GlacierCatalogItem[] = [
     name: "Bilafond La Glacier",
     code: "GL-SALTORO-04",
     sector: "Saltoro Flank",
+    bbox: "76.80,35.22,77.05,35.42",
     areaKm2: 62,
     lengthKm: 12,
     volumeKm3: 19,
@@ -955,9 +1073,8 @@ export const GLACIER_CATALOG: GlacierCatalogItem[] = [
     riskTier: "Watch",
     trend: "Stable",
     moraineStability: 82,
-    description:
-      "Cold-ice alpine saddle glacier flanking the southwestern ridge with intact permafrost core.",
-    lastObservation: "1h 12m ago (MODIS)",
+    description: "Southwestern alpine saddle glacier flanking Siachen.",
+    dataType: "SYNTHETIC",
     datasets: ["Landsat 8", "MODIS"],
   },
   {
@@ -965,6 +1082,7 @@ export const GLACIER_CATALOG: GlacierCatalogItem[] = [
     name: "Lolofond Tributary Glacier",
     code: "GL-SIACHEN-02",
     sector: "Main Siachen Trunk",
+    bbox: "76.90,35.30,77.15,35.48",
     areaKm2: 54,
     lengthKm: 11,
     volumeKm3: 14,
@@ -973,9 +1091,8 @@ export const GLACIER_CATALOG: GlacierCatalogItem[] = [
     riskTier: "Normal",
     trend: "Stable",
     moraineStability: 88,
-    description:
-      "Western tributary entering the middle Siachen trunk with stable supraglacial moraine cover.",
-    lastObservation: "2h ago (Landsat 9)",
+    description: "Western tributary entering the middle Siachen trunk.",
+    dataType: "SYNTHETIC",
     datasets: ["Landsat 8", "Landsat 9"],
   },
   {
@@ -983,6 +1100,7 @@ export const GLACIER_CATALOG: GlacierCatalogItem[] = [
     name: "Chong Kumdan Glacier",
     code: "GL-SHYOK-07",
     sector: "Shyok Confluence",
+    bbox: "77.45,35.10,77.80,35.35",
     areaKm2: 142,
     lengthKm: 24,
     volumeKm3: 52,
@@ -991,9 +1109,8 @@ export const GLACIER_CATALOG: GlacierCatalogItem[] = [
     riskTier: "Warning",
     trend: "Surging",
     moraineStability: 64,
-    description:
-      "Known Karakoram surge-type glacier periodically advancing into the Upper Shyok River channel.",
-    lastObservation: "3h ago (Landsat 8)",
+    description: "Historically surge-prone Upper Shyok glacier monitored as regional context.",
+    dataType: "SYNTHETIC",
     datasets: ["Landsat 8", "Landsat 9", "MODIS"],
   },
   {
@@ -1001,6 +1118,7 @@ export const GLACIER_CATALOG: GlacierCatalogItem[] = [
     name: "Rimo Glacier System (North & Central)",
     code: "GL-SHYOK-01",
     sector: "Shyok Confluence",
+    bbox: "77.30,35.30,77.75,35.60",
     areaKm2: 286,
     lengthKm: 44,
     volumeKm3: 118,
@@ -1009,9 +1127,8 @@ export const GLACIER_CATALOG: GlacierCatalogItem[] = [
     riskTier: "Watch",
     trend: "Stable",
     moraineStability: 78,
-    description:
-      "Vast ice field system draining eastward toward the Upper Shyok headwaters with cold-ice basal regime.",
-    lastObservation: "3h 45m ago (ICESat-2)",
+    description: "East-draining Upper Shyok ice field adjacent to Teram Shehr.",
+    dataType: "SYNTHETIC",
     datasets: ["ICESat-2", "MODIS"],
   },
   {
@@ -1019,6 +1136,7 @@ export const GLACIER_CATALOG: GlacierCatalogItem[] = [
     name: "Indira Col Accumulation Névé",
     code: "GL-SIACHEN-00",
     sector: "Main Siachen Trunk",
+    bbox: "76.75,35.55,77.05,35.75",
     areaKm2: 96,
     lengthKm: 14,
     volumeKm3: 45,
@@ -1027,9 +1145,8 @@ export const GLACIER_CATALOG: GlacierCatalogItem[] = [
     riskTier: "Normal",
     trend: "Stable",
     moraineStability: 96,
-    description:
-      "Northernmost headwall source of Siachen Glacier, cold-firn accumulation zone above 5,700 m.",
-    lastObservation: "7h ago (ICESat-2)",
+    description: "Northern accumulation headwall of Siachen Glacier above 5,700 m.",
+    dataType: "SYNTHETIC",
     datasets: ["ICESat-2", "MODIS"],
   },
   {
@@ -1037,6 +1154,7 @@ export const GLACIER_CATALOG: GlacierCatalogItem[] = [
     name: "Nubra Valley Terminal Snout",
     code: "GL-NUBRA-01",
     sector: "Nubra Basin",
+    bbox: "77.12,35.12,77.32,35.25",
     areaKm2: 34,
     lengthKm: 7,
     volumeKm3: 8,
@@ -1045,9 +1163,8 @@ export const GLACIER_CATALOG: GlacierCatalogItem[] = [
     riskTier: "Watch",
     trend: "Retreating",
     moraineStability: 62,
-    description:
-      "Terminal ablation snout discharging into the Nubra Riverbed with debris mantle and seasonal meltwater surges.",
-    lastObservation: "1h 10m ago (Landsat 9)",
+    description: "Terminal ablation snout discharging into the Upper Nubra River.",
+    dataType: "SYNTHETIC",
     datasets: ["Landsat 8", "Landsat 9", "MODIS"],
   },
   {
@@ -1055,6 +1172,7 @@ export const GLACIER_CATALOG: GlacierCatalogItem[] = [
     name: "Imja Glacier & Imja Tsho (Ref)",
     code: "GL-KHUMBU-03",
     sector: "Himalayan Reference",
+    bbox: "86.85,27.84,87.02,27.96",
     areaKm2: 35,
     lengthKm: 10,
     volumeKm3: 11,
@@ -1063,16 +1181,16 @@ export const GLACIER_CATALOG: GlacierCatalogItem[] = [
     riskTier: "Critical",
     trend: "Retreating",
     moraineStability: 46,
-    description:
-      "Himalayan reference glacier in Khumbu, Nepal exhibiting rapid moraine-dammed lake growth used to calibrate NDWI alerts.",
-    lastObservation: "2h 15m ago (Landsat 9)",
+    description: "Khumbu Himalaya reference glacier-lake benchmark (verified CMR coverage).",
+    dataType: "SYNTHETIC",
     datasets: ["Landsat 8", "Landsat 9", "ICESat-2", "MODIS"],
   },
   {
-    id: "tsho_rolpa_ref",
+    id: "trakarding_ref",
     name: "Trakarding & Tsho Rolpa (Ref)",
     code: "GL-ROLWALING-02",
     sector: "Himalayan Reference",
+    bbox: "86.40,27.80,86.56,27.92",
     areaKm2: 28,
     lengthKm: 9,
     volumeKm3: 9,
@@ -1081,9 +1199,8 @@ export const GLACIER_CATALOG: GlacierCatalogItem[] = [
     riskTier: "Warning",
     trend: "Retreating",
     moraineStability: 54,
-    description:
-      "Rolwaling Valley reference basin with high-volume proglacial lake monitored for moraine-core ice melt.",
-    lastObservation: "4h ago (ICESat-2)",
+    description: "Rolwaling Valley reference moraine-dammed lake benchmark (verified CMR coverage).",
+    dataType: "SYNTHETIC",
     datasets: ["Landsat 8", "Landsat 9", "ICESat-2", "MODIS"],
   },
   {
@@ -1091,6 +1208,7 @@ export const GLACIER_CATALOG: GlacierCatalogItem[] = [
     name: "Gangotri Glacier (Ref)",
     code: "GL-GARHWAL-01",
     sector: "Himalayan Reference",
+    bbox: "78.95,30.78,79.22,31.02",
     areaKm2: 144,
     lengthKm: 30,
     volumeKm3: 48,
@@ -1099,9 +1217,8 @@ export const GLACIER_CATALOG: GlacierCatalogItem[] = [
     riskTier: "Watch",
     trend: "Retreating",
     moraineStability: 72,
-    description:
-      "Garhwal Himalaya reference trunk glacier monitored for long-term Gaumukh snout retreat and NDSI snowline shift.",
-    lastObservation: "5h ago (MODIS)",
+    description: "Garhwal Himalaya reference trunk glacier (verified CMR coverage).",
+    dataType: "SYNTHETIC",
     datasets: ["Landsat 8", "Landsat 9", "ICESat-2", "MODIS"],
   },
   {
@@ -1109,6 +1226,7 @@ export const GLACIER_CATALOG: GlacierCatalogItem[] = [
     name: "Baltoro Glacier (Ref)",
     code: "GL-KARAKORAM-05",
     sector: "Himalayan Reference",
+    bbox: "76.10,35.58,76.68,35.88",
     areaKm2: 524,
     lengthKm: 63,
     volumeKm3: 245,
@@ -1117,138 +1235,99 @@ export const GLACIER_CATALOG: GlacierCatalogItem[] = [
     riskTier: "Normal",
     trend: "Stable",
     moraineStability: 89,
-    description:
-      "Central Karakoram reference trunk glacier providing a nominal-risk baseline for regional mass-balance comparison.",
-    lastObservation: "6h ago (Landsat 8)",
+    description: "Central Karakoram stability reference glacier (verified CMR coverage).",
+    dataType: "SYNTHETIC",
     datasets: ["Landsat 8", "Landsat 9", "ICESat-2", "MODIS"],
   },
 ];
 
-export interface TelemetryStreamItem {
-  id: string;
-  time: string;
-  source: string;
-  sourceType: "usgs" | "esa" | "cv" | "alert" | "harmony" | "modis";
-  title: string;
-  description: string;
-}
-
-export const INITIAL_TELEMETRY_STREAM: TelemetryStreamItem[] = [
-  {
-    id: "1",
-    time: "11:38",
-    source: "LANDSAT 9",
-    sourceType: "usgs",
-    title: "Landsat 9 L2 Surface Reflectance",
-    description: "NDSI/NDWI orthorectification and cloud masking complete for Path 148, Row 035 (Siachen sector).",
-  },
-  {
-    id: "2",
-    time: "11:24",
-    source: "CV ENGINE",
-    sourceType: "cv",
-    title: "NDWI Lake Boundary Mask Generated",
-    description: "Proglacial water delineation complete for Teram Shehr subglacial basin (+42.0% seasonal volume).",
-  },
-  {
-    id: "3",
-    time: "10:48",
-    source: "ALERT ENGINE",
-    sourceType: "alert",
-    title: "Risk Rule Escalated to Critical",
-    description: "Multi-indicator rule elevated Teram Shehr status to Critical — flagged for expert verification.",
-  },
-  {
-    id: "4",
-    time: "10:12",
-    source: "ICESat-2",
-    sourceType: "harmony",
-    title: "ICESat-2 ATL06 Height Profile",
-    description: "214 elevation photons aligned via NASA Harmony along Siachen Central Transect Track #0721.",
-  },
-  {
-    id: "5",
-    time: "09:44",
-    source: "MODIS",
-    sourceType: "modis",
-    title: "MODIS MOD10A1 Regional Snow Cover",
-    description: "500 m NDSI snow-cover composite updated across Eastern Karakoram and Upper Shyok catchment.",
-  },
-  {
-    id: "6",
-    time: "09:15",
-    source: "LANDSAT 8",
-    sourceType: "usgs",
-    title: "Landsat 8 Baseline Comparison",
-    description: "6-month seasonal delta (Jan vs. Jul) computed for Siachen ablation zones (BIZ & DCIZ).",
-  },
-];
-
+// Standardized NASA CMR Granule Metadata Interface (NO synthetic fallback array!)
 export interface NasaGranuleRecord {
   id: string;
   title: string;
   dataset: string;
+  platform: string;
+  collectionId: string;
   shortName: string;
   timeStart: string;
   timeEnd: string;
+  updated: string | null;
   bbox: string;
-  cloudCover?: number | null;
-  browseUrl?: string | null;
-  downloadUrl?: string | null;
-  source: "live-cmr" | "cached-fallback";
+  cloudCover: number | null;
+  granuleSizeMb: number | null;
+  browseUrl: string | null;
+  downloadUrl: string | null;
+  requiresAuthForDownload: boolean;
+  dataType: "NASA_OBSERVED";
+  retrievalStatus: "LIVE" | "CACHED";
+  retrievedAt: string;
 }
 
-export const CACHED_SIACHEN_NASA_GRANULES: NasaGranuleRecord[] = [
-  {
-    id: "G-SIACHEN-L9-20260715",
-    title: "HLS.L30.T43SFU.2026196T053612.v2.0",
-    dataset: "Landsat 8/9",
-    shortName: "HLSL30",
-    timeStart: "2026-07-15T05:36:12.000Z",
-    timeEnd: "2026-07-15T05:36:36.000Z",
-    bbox: "76.75,35.15,77.45,35.75",
-    cloudCover: 4.2,
-    browseUrl: "https://cmr.earthdata.nasa.gov/",
-    downloadUrl: "https://search.earthdata.nasa.gov/search",
-    source: "cached-fallback",
-  },
-  {
-    id: "G-SIACHEN-L8-20260118",
-    title: "HLS.L30.T43SFU.2026018T053804.v2.0",
-    dataset: "Landsat 8/9",
-    shortName: "HLSL30",
-    timeStart: "2026-01-18T05:38:04.000Z",
-    timeEnd: "2026-01-18T05:38:28.000Z",
-    bbox: "76.75,35.15,77.45,35.75",
-    cloudCover: 6.8,
-    browseUrl: "https://cmr.earthdata.nasa.gov/",
-    downloadUrl: "https://search.earthdata.nasa.gov/search",
-    source: "cached-fallback",
-  },
-  {
-    id: "G-SIACHEN-ATL06-20260711",
-    title: "ATL06_20260711221509_07210803_006_01.h5",
-    dataset: "ICESat-2",
-    shortName: "ATL06",
-    timeStart: "2026-07-11T22:15:09.000Z",
-    timeEnd: "2026-07-11T22:21:44.000Z",
-    bbox: "76.75,35.15,77.45,35.75",
-    cloudCover: null,
-    browseUrl: "https://cmr.earthdata.nasa.gov/",
-    downloadUrl: "https://nsidc.org/data/atl06",
-    source: "cached-fallback",
-  },
-  {
-    id: "G-SIACHEN-MODIS-20260714",
-    title: "MOD10A1.A2026195.h24v05.061.2026197031208.hdf",
-    dataset: "MODIS",
-    shortName: "MOD10A1",
-    timeStart: "2026-07-14T00:00:00.000Z",
-    timeEnd: "2026-07-14T23:59:59.000Z",
-    bbox: "76.75,35.15,77.45,35.75",
-    cloudCover: 11.4,
-    browseUrl: "https://cmr.earthdata.nasa.gov/",
-    downloadUrl: "https://nsidc.org/data/mod10a1",
-    source: "cached-fallback",
-  },
-];
+/** Build flat provenance observations for /api/observations consumers */
+export function buildProvenanceObservations(glacierId = "siachen"): ProvenanceObservation[] {
+  const now = new Date().toISOString();
+  const rows: ProvenanceObservation[] = [];
+
+  for (const snap of SIACHEN_HISTORICAL_RECORDS) {
+    if (glacierId !== "all" && snap.glacierId !== glacierId) continue;
+    rows.push({
+      id: `${snap.id}-area`,
+      glacierId: snap.glacierId,
+      observationDate: snap.date,
+      dataset: snap.dataSources.join(", "),
+      collectionId: VERIFIED_NASA_COLLECTIONS.HLSL30.conceptId,
+      granuleId: null,
+      measurementType: "glacier_area",
+      value: snap.glacierAreaKm2,
+      unit: "km²",
+      source: snap.provenanceNote,
+      dataType: snap.dataType,
+      retrievalStatus: snap.retrievalStatus,
+      confidence: "Low",
+      uncertainty: snap.uncertainty,
+      processingMethod: "Presentation baseline (awaiting authenticated HLSL30 NDSI pixel processing)",
+      lastUpdated: now,
+    });
+    rows.push({
+      id: `${snap.id}-lake`,
+      glacierId: snap.glacierId,
+      observationDate: snap.date,
+      dataset: snap.dataSources.join(", "),
+      collectionId: VERIFIED_NASA_COLLECTIONS.HLSL30.conceptId,
+      granuleId: null,
+      measurementType: "glacial_lake_area",
+      value: snap.glacialLakeAreaKm2,
+      unit: "km²",
+      source: snap.provenanceNote,
+      dataType: snap.dataType,
+      retrievalStatus: snap.retrievalStatus,
+      confidence: "Low",
+      uncertainty: snap.uncertainty,
+      processingMethod: "Presentation baseline (awaiting authenticated HLSL30 NDWI pixel processing)",
+      lastUpdated: now,
+    });
+    rows.push({
+      id: `${snap.id}-elev`,
+      glacierId: snap.glacierId,
+      observationDate: snap.date,
+      dataset: "ICESat-2 (ATL06)",
+      collectionId: VERIFIED_NASA_COLLECTIONS.ATL06.conceptId,
+      granuleId: null,
+      measurementType: "mean_surface_elevation",
+      value: snap.meanSurfaceElevationM,
+      unit: "m",
+      source: snap.provenanceNote,
+      dataType: snap.dataType,
+      retrievalStatus: snap.meanSurfaceElevationM === null ? "UNAVAILABLE" : snap.retrievalStatus,
+      confidence: "Low",
+      uncertainty: snap.uncertainty,
+      processingMethod:
+        snap.meanSurfaceElevationM === null
+          ? "Unavailable (pre-launch before Oct 2018 or pending HDF5 processing)"
+          : "Presentation baseline (awaiting authenticated ATL06 track alignment)",
+      lastUpdated: now,
+    });
+  }
+
+  return rows;
+}

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import Link from "next/link";
 import {
   GLACIER_REGIONS,
@@ -8,68 +8,170 @@ import {
   NASA_DATA_SOURCES,
   RISK_TIER_DEFINITIONS,
   SIACHEN_HISTORICAL_RECORDS,
-  evaluateRiskTier,
+  VERIFIED_NASA_COLLECTIONS,
+  evaluateRiskAssessment,
 } from "@/lib/gmews-data";
 
-export function PipelineJobsWorkspace() {
-  const [isSyncing, setIsSyncing] = useState(false);
-  const [lastCheckTime, setLastCheckTime] = useState<string>("2026-07-15 11:38 UTC");
-  const [liveSnapshotCount, setLiveSnapshotCount] = useState<number>(
-    SIACHEN_HISTORICAL_RECORDS.length
-  );
+interface CollectionProbe {
+  key: string;
+  conceptId: string;
+  shortName: string;
+  status: "LIVE" | "CACHED" | "UNAVAILABLE";
+  granuleCount: number;
+  latestAcquisition: string | null;
+  error?: string;
+}
 
-  const runLiveSync = async () => {
-    setIsSyncing(true);
+interface SystemStatusData {
+  status: "OPERATIONAL" | "DEGRADED" | "OFFLINE";
+  retrievalStatus: "LIVE" | "CACHED" | "UNAVAILABLE";
+  checkedAt: string;
+  latestAcquisitionDate: string | null;
+  totalVerifiedGranules: number;
+  authConfigured: boolean;
+  collections: CollectionProbe[];
+}
+
+interface ProtectedVerifyItem {
+  dataset: string;
+  collectionId: string;
+  granuleId: string | null;
+  granuleTitle: string | null;
+  acquisitionDate: string | null;
+  expectedFormat: string;
+  discoveryError?: string;
+  probe: {
+    ok: boolean;
+    code: string;
+    httpStatus: number;
+    redirectHops: number;
+    sourceUrl: string;
+    finalHost: string | null;
+    totalFileBytes: number | null;
+    bytesRead: number;
+    signature: {
+      detectedFormat: string;
+      signatureValid: boolean;
+      magicHex: string;
+      detail: string;
+    } | null;
+    error?: string;
+    verifiedAt: string;
+  } | null;
+}
+
+interface ProtectedVerifyResponse {
+  ok: boolean;
+  authConfigured: boolean;
+  status: string;
+  error?: string;
+  checkedAt: string;
+  results: ProtectedVerifyItem[];
+}
+
+export function PipelineJobsWorkspace() {
+  const [statusData, setStatusData] = useState<SystemStatusData | null>(null);
+  const [isSyncing, setIsSyncing] = useState(true);
+  const [probeError, setProbeError] = useState<string | null>(null);
+  const [isVerifyingProtected, setIsVerifyingProtected] = useState(false);
+  const [protectedReport, setProtectedReport] = useState<ProtectedVerifyResponse | null>(null);
+
+  const runProtectedVerification = useCallback(async () => {
+    setIsVerifyingProtected(true);
     try {
-      const res = await fetch("/api/observations?glacierId=siachen");
-      if (res.ok) {
-        const data = await res.json();
-        if (typeof data?.summary?.totalHistoricalSnapshots === "number") {
-          setLiveSnapshotCount(data.summary.totalHistoricalSnapshots);
-        }
+      const res = await fetch("/api/nasa-protected?mode=verify&dataset=both");
+      const data = (await res.json()) as ProtectedVerifyResponse;
+      setProtectedReport(data);
+    } catch {
+      setProtectedReport({
+        ok: false,
+        authConfigured: false,
+        status: "REQUEST_FAILED",
+        error: "Unable to contact /api/nasa-protected.",
+        checkedAt: new Date().toISOString(),
+        results: [],
+      });
+    } finally {
+      setIsVerifyingProtected(false);
+    }
+  }, []);
+
+  const runLiveProbe = useCallback(async () => {
+    setIsSyncing(true);
+    setProbeError(null);
+    try {
+      const res = await fetch("/api/system-status");
+      if (!res.ok) {
+        setProbeError(`System status probe returned HTTP ${res.status}`);
+      } else {
+        const data = (await res.json()) as SystemStatusData;
+        setStatusData(data);
       }
-      setLastCheckTime(`${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC`);
+    } catch {
+      setProbeError("Unable to reach /api/system-status.");
     } finally {
       setIsSyncing(false);
     }
-  };
+  }, []);
 
-  const pipelineStages = [
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/system-status")
+      .then(async (res) => {
+        if (!res.ok) {
+          if (!cancelled) setProbeError(`HTTP ${res.status}`);
+          return;
+        }
+        const data = (await res.json()) as SystemStatusData;
+        if (!cancelled) setStatusData(data);
+      })
+      .catch(() => {
+        if (!cancelled) setProbeError("Unable to reach /api/system-status.");
+      })
+      .finally(() => {
+        if (!cancelled) setIsSyncing(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const pipelineCapabilities = [
     {
-      id: "job-cmr",
+      id: "stage-cmr",
       name: "NASA Earthdata CMR Granule Discovery",
-      schedule: "Semi-Annual (Jan 15 & Jul 15) + On-Demand",
-      source: "Landsat 8 / Landsat 9 / ICESat-2 / MODIS",
-      status: "Completed",
-      duration: "1.4s",
-      output: "Siachen bbox (76.75,35.15,77.45,35.75) granules indexed",
+      source: "HLSL30 (C2021957657-LPCLOUD), ATL06 (C3564876127-NSIDC_CPRD), MOD10A1 (C3835767770-NSIDC_CPRD)",
+      status: statusData?.status === "OPERATIONAL" ? `LIVE (${statusData.retrievalStatus})` : statusData ? statusData.status : "CHECKING",
+      operational: statusData?.status === "OPERATIONAL",
+      detail: statusData
+        ? `${statusData.totalVerifiedGranules.toLocaleString()} Siachen granules verified (2024–2026); latest pass ${statusData.latestAcquisitionDate ?? "N/A"}.`
+        : "Probing NASA CMR endpoint...",
     },
     {
-      id: "job-spectral",
-      name: "NDSI & NDWI Spectral Boundary Extraction",
-      schedule: "Triggered on Landsat 8/9 L2SP Ingest",
-      source: "Green (B3), NIR (B5), SWIR1 (B6)",
-      status: "Completed",
-      duration: "4.8s",
-      output: "Glacier Area: 712.0 km² • Lake Area: 3.45 km² (+18.6% 6m)",
+      id: "stage-browse",
+      name: "Public NASA Browse Imagery Retrieval",
+      source: "NASA Earthdata Cloud Public S3 / CloudFront (*-prod-public/*.jpg)",
+      status: "OPERATIONAL (NO AUTH)",
+      operational: true,
+      detail: "Public browse JPEGs rendered directly in /observations and /investigate with original acquisition timestamps.",
     },
     {
-      id: "job-altimetry",
-      name: "ICESat-2 ATL06 Surface Elevation Alignment",
-      schedule: "91-Day Repeat Track #0721",
-      source: "NASA Harmony Subset Service",
-      status: "Completed",
-      duration: "2.1s",
-      output: "Mean Elevation: 5,363.2 m • Thinning: -1.85 m/yr",
+      id: "stage-raw",
+      name: "Raw GeoTIFF / HDF5 Science File Download",
+      source: "NASA Earthdata Protected Cloud (*-prod-protected/*.tif, *.h5)",
+      status: statusData?.authConfigured ? "TOKEN CONFIGURED" : "BLOCKED — NEEDS NASA_EARTHDATA_TOKEN",
+      operational: Boolean(statusData?.authConfigured),
+      detail: statusData?.authConfigured
+        ? "Server-side NASA_EARTHDATA_TOKEN is configured in environment variables."
+        : "Protected NASA science files return HTTP 302 → 401 without an Earthdata Bearer Token in process.env.NASA_EARTHDATA_TOKEN.",
     },
     {
-      id: "job-risk",
-      name: "Automated 4-Tier Risk Rule Evaluator",
-      schedule: "Post-Ingest Rule Evaluation",
-      source: "GMEWS Unified Threshold Engine",
-      status: "Active Alert",
-      duration: "0.3s",
-      output: "1 Critical (Teram Shehr) • 2 Warning • 1 Watch",
+      id: "stage-worker",
+      name: "Automated Cloud Raster & ATL06 HDF5 Processing Worker",
+      source: "External Python GIS Worker (rasterio / h5py / GDAL)",
+      status: "NOT DEPLOYED (ROADMAP)",
+      operational: false,
+      detail: "100–150 MB HDF5/GeoTIFF processing cannot safely run inside Vercel serverless functions; requires external worker + token to populate 2025–2026 area/elevation metrics.",
     },
   ];
 
@@ -77,102 +179,232 @@ export function PipelineJobsWorkspace() {
     <div className="flex-1 flex flex-col h-[calc(100vh-52px)] overflow-y-auto bg-[#080c14] text-slate-200 p-4 lg:p-6 space-y-6">
       <section className="rounded-xl bg-slate-900/70 border border-slate-800 p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="material-symbols-outlined text-sky-400 text-[20px]">sync_alt</span>
             <h1 className="font-heading font-bold text-lg text-white">
-              Automated 6-Month Ingestion Pipeline Jobs
+              Ingestion Pipeline &amp; System Capabilities Status
             </h1>
-            <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-mono uppercase">
-              Operational
+            <span
+              className={`px-2 py-0.5 rounded-full text-[10px] font-mono uppercase ${
+                statusData?.status === "OPERATIONAL"
+                  ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                  : "bg-amber-500/15 text-amber-300 border border-amber-500/30"
+              }`}
+            >
+              CMR: {statusData ? statusData.status : "CHECKING"}
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-1">
-            Structured Earth observation workflow converting NASA satellite granules into historical
-            6-month records and automated risk evaluations.
+            Real server-side status of NASA CMR discovery, public browse access, authentication configuration, and raster processing boundaries.
           </p>
         </div>
 
-        <button
-          onClick={runLiveSync}
-          disabled={isSyncing}
-          className="px-4 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 disabled:opacity-50 text-slate-950 font-semibold text-xs font-mono flex items-center gap-1.5 self-start lg:self-auto transition-colors"
-        >
-          <span className="material-symbols-outlined text-[16px]">
-            {isSyncing ? "progress_activity" : "refresh"}
-          </span>
-          <span>{isSyncing ? "Verifying API..." : "Run Sync Verification"}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto">
+          <button
+            onClick={runProtectedVerification}
+            disabled={isVerifyingProtected}
+            className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-50 border border-slate-700 text-slate-200 font-semibold text-xs font-mono flex items-center gap-1.5"
+          >
+            <span className="material-symbols-outlined text-[16px] text-amber-400">verified_user</span>
+            <span>
+              {isVerifyingProtected
+                ? "Validating Protected Files..."
+                : "Test Protected Landsat & ATL06"}
+            </span>
+          </button>
+          <button
+            onClick={runLiveProbe}
+            disabled={isSyncing}
+            className="px-4 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 disabled:opacity-50 text-slate-950 font-semibold text-xs font-mono flex items-center gap-1.5"
+          >
+            <span className="material-symbols-outlined text-[16px]">refresh</span>
+            <span>{isSyncing ? "Probing NASA CMR..." : "Re-Probe NASA CMR"}</span>
+          </button>
+        </div>
       </section>
 
-      {/* Summary KPIs */}
+      {/* Protected Scientific File Binary Validation Panel */}
+      {protectedReport && (
+        <section className="rounded-xl bg-slate-900/70 border border-slate-800 p-4 space-y-3 text-xs font-mono">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="font-semibold text-white">
+                Protected NASA Scientific File Verification
+              </span>
+              <span
+                className={`px-2 py-0.5 rounded text-[10px] ${
+                  protectedReport.ok
+                    ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                    : "bg-amber-500/15 text-amber-300 border border-amber-500/30"
+                }`}
+              >
+                {protectedReport.status}
+              </span>
+            </div>
+            <span className="text-[10px] text-slate-500">
+              Token Configured: {protectedReport.authConfigured ? "YES (server-side)" : "NO"}
+            </span>
+          </div>
+
+          {protectedReport.error && (
+            <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-200 font-sans">
+              {protectedReport.error}
+            </div>
+          )}
+
+          {protectedReport.results.length > 0 && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {protectedReport.results.map((item) => (
+                <div
+                  key={item.collectionId}
+                  className="p-3.5 rounded-lg bg-slate-950/80 border border-slate-800 space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-white font-semibold">{item.dataset}</span>
+                    <span
+                      className={`px-2 py-0.5 rounded text-[10px] ${
+                        item.probe?.ok
+                          ? "bg-emerald-500/15 text-emerald-300"
+                          : "bg-rose-500/15 text-rose-300"
+                      }`}
+                    >
+                      {item.probe?.ok ? "VERIFIED BINARY" : item.probe?.code ?? "DISCOVERY FAILED"}
+                    </span>
+                  </div>
+                  <div className="text-[10.5px] text-sky-300">
+                    {item.collectionId} • Acq: {item.acquisitionDate ?? "N/A"}
+                  </div>
+                  <div className="text-[10.5px] text-slate-300 truncate" title={item.granuleTitle ?? ""}>
+                    Granule: {item.granuleTitle ?? "N/A"}
+                  </div>
+                  {item.probe ? (
+                    <div className="text-[10px] text-slate-400 space-y-0.5 pt-1 border-t border-slate-800">
+                      <div>
+                        HTTP {item.probe.httpStatus} ({item.probe.redirectHops} redirect hop(s)) • Size:{" "}
+                        {item.probe.totalFileBytes
+                          ? `${(item.probe.totalFileBytes / (1024 * 1024)).toFixed(2)} MB`
+                          : "N/A"}
+                      </div>
+                      {item.probe.signature && (
+                        <div className={item.probe.signature.signatureValid ? "text-emerald-300" : "text-rose-300"}>
+                          Format: {item.probe.signature.detectedFormat} • Magic: 0x{item.probe.signature.magicHex}
+                        </div>
+                      )}
+                      {item.probe.error && <div className="text-rose-300">{item.probe.error}</div>}
+                    </div>
+                  ) : (
+                    <div className="text-rose-300 text-[10px]">{item.discoveryError}</div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {probeError && (
+        <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs font-mono text-rose-200">
+          {probeError}
+        </div>
+      )}
+
+      {/* Honest KPI Row */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 font-mono">
         <div className="p-4 rounded-xl bg-slate-900/70 border border-slate-800">
-          <span className="text-[10px] text-slate-400 uppercase block">Ingestion Cadence</span>
-          <span className="text-lg font-bold text-white mt-1 block">6-Month (Jan / Jul)</span>
-          <span className="text-[11px] text-sky-400">2017–2026 Continuous Record</span>
-        </div>
-        <div className="p-4 rounded-xl bg-slate-900/70 border border-slate-800">
-          <span className="text-[10px] text-slate-400 uppercase block">Stored Snapshots</span>
+          <span className="text-[10px] text-slate-400 uppercase block">Verified Siachen Granules</span>
           <span className="text-lg font-bold text-emerald-400 mt-1 block">
-            {liveSnapshotCount} Epochs
+            {statusData ? statusData.totalVerifiedGranules.toLocaleString() : "..."}
           </span>
-          <span className="text-[11px] text-slate-400">Verified via /api/observations</span>
+          <span className="text-[11px] text-slate-400">2024–2026 CMR (HLSL30+ATL06+MOD10A1)</span>
         </div>
         <div className="p-4 rounded-xl bg-slate-900/70 border border-slate-800">
-          <span className="text-[10px] text-slate-400 uppercase block">Last Pipeline Run</span>
-          <span className="text-sm font-bold text-white mt-1 block">{lastCheckTime}</span>
-          <span className="text-[11px] text-emerald-400">Zero schema errors</span>
+          <span className="text-[10px] text-slate-400 uppercase block">Latest Satellite Acquisition</span>
+          <span className="text-lg font-bold text-white mt-1 block">
+            {statusData?.latestAcquisitionDate ?? "Unavailable"}
+          </span>
+          <span className="text-[11px] text-sky-400">Periodic revisit (not continuous stream)</span>
         </div>
         <div className="p-4 rounded-xl bg-slate-900/70 border border-slate-800">
-          <span className="text-[10px] text-slate-400 uppercase block">Next Scheduled Pass</span>
-          <span className="text-lg font-bold text-sky-300 mt-1 block">Jan 15, 2027</span>
-          <span className="text-[11px] text-slate-400">Landsat 9 + ICESat-2</span>
+          <span className="text-[10px] text-slate-400 uppercase block">Last Server Probe</span>
+          <span className="text-sm font-bold text-white mt-1 block">
+            {statusData ? `${statusData.checkedAt.slice(0, 19).replace("T", " ")} UTC` : "..."}
+          </span>
+          <span className="text-[11px] text-slate-400">Status: {statusData?.retrievalStatus ?? "PROBING"}</span>
+        </div>
+        <div className="p-4 rounded-xl bg-slate-900/70 border border-slate-800">
+          <span className="text-[10px] text-slate-400 uppercase block">Earthdata Bearer Token</span>
+          <span className={`text-lg font-bold mt-1 block ${statusData?.authConfigured ? "text-emerald-400" : "text-amber-400"}`}>
+            {statusData?.authConfigured ? "Configured" : "Not Set"}
+          </span>
+          <span className="text-[11px] text-slate-400">Env: NASA_EARTHDATA_TOKEN</span>
         </div>
       </section>
 
-      {/* Pipeline Stages Table */}
+      {/* Per-Collection Live CMR Probe Cards */}
+      {statusData && (
+        <section className="grid grid-cols-1 md:grid-cols-3 gap-4 font-mono text-xs">
+          {statusData.collections.map((c) => (
+            <div key={c.key} className="p-4 rounded-xl bg-slate-900/70 border border-slate-800 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-white">{c.shortName}</span>
+                <span
+                  className={`px-2 py-0.5 rounded text-[10px] ${
+                    c.status === "LIVE"
+                      ? "bg-emerald-500/15 text-emerald-300"
+                      : c.status === "CACHED"
+                      ? "bg-sky-500/15 text-sky-300"
+                      : "bg-rose-500/15 text-rose-300"
+                  }`}
+                >
+                  {c.status}
+                </span>
+              </div>
+              <div className="text-[10.5px] text-sky-300">{c.conceptId}</div>
+              <div className="text-slate-300">Siachen Hits (2024–2026): {c.granuleCount.toLocaleString()}</div>
+              <div className="text-slate-400">Latest Pass: {c.latestAcquisition ?? "Unavailable"}</div>
+              {c.error && <div className="text-rose-300 text-[10px]">{c.error}</div>}
+            </div>
+          ))}
+        </section>
+      )}
+
+      {/* Honest Capability Boundary Table */}
       <section className="rounded-xl bg-slate-900/70 border border-slate-800 overflow-hidden">
         <div className="p-4 border-b border-slate-800 flex items-center justify-between">
           <h2 className="font-heading font-semibold text-sm text-white">
-            Active Pipeline Stage Execution Log
+            Pipeline Stage Verification Matrix
           </h2>
-          <Link
-            href="/time-series"
-            className="text-xs font-mono text-sky-400 hover:text-sky-300 flex items-center gap-1"
-          >
-            <span>Open Live CMR Subsetting</span>
-            <span className="material-symbols-outlined text-[14px]">arrow_forward</span>
+          <Link href="/observations" className="text-xs font-mono text-sky-400 hover:text-sky-300">
+            Inspect Live NASA Granules →
           </Link>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-950/90 text-slate-400 font-mono text-[10px] uppercase border-b border-slate-800">
               <tr>
-                <th className="p-3.5">Pipeline Job</th>
-                <th className="p-3.5">Cadence / Trigger</th>
-                <th className="p-3.5">Data Source</th>
+                <th className="p-3.5">Pipeline Stage</th>
+                <th className="p-3.5">Verified Source / Component</th>
                 <th className="p-3.5">Status</th>
-                <th className="p-3.5">Latest Output</th>
+                <th className="p-3.5">Operational Reality</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60">
-              {pipelineStages.map((job) => (
-                <tr key={job.id} className="hover:bg-slate-800/30">
-                  <td className="p-3.5 font-semibold text-white">{job.name}</td>
-                  <td className="p-3.5 font-mono text-slate-400">{job.schedule}</td>
-                  <td className="p-3.5 font-mono text-sky-300">{job.source}</td>
+              {pipelineCapabilities.map((stage) => (
+                <tr key={stage.id} className="hover:bg-slate-800/30">
+                  <td className="p-3.5 font-semibold text-white">{stage.name}</td>
+                  <td className="p-3.5 font-mono text-[11px] text-sky-300">{stage.source}</td>
                   <td className="p-3.5">
                     <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold uppercase ${
-                        job.status === "Active Alert"
-                          ? "bg-rose-500/20 text-rose-300 border border-rose-500/35"
-                          : "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold uppercase whitespace-nowrap ${
+                        stage.operational
+                          ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                          : "bg-amber-500/15 text-amber-300 border border-amber-500/30"
                       }`}
                     >
-                      {job.status} ({job.duration})
+                      {stage.status}
                     </span>
                   </td>
-                  <td className="p-3.5 font-mono text-slate-300">{job.output}</td>
+                  <td className="p-3.5 text-slate-300">{stage.detail}</td>
                 </tr>
               ))}
             </tbody>
@@ -188,27 +420,26 @@ export function DataSourcesWorkspace() {
     <div className="flex-1 flex flex-col h-[calc(100vh-52px)] overflow-y-auto bg-[#080c14] text-slate-200 p-4 lg:p-6 space-y-6">
       <section className="rounded-xl bg-slate-900/70 border border-slate-800 p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="material-symbols-outlined text-sky-400 text-[20px]">dataset</span>
             <h1 className="font-heading font-bold text-lg text-white">
-              NASA Earth Observation Data Sources
+              Verified NASA Earthdata Collections &amp; Auth Boundary
             </h1>
-            <span className="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30 text-[10px] font-mono uppercase">
-              Open Public Access
+            <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-mono uppercase">
+              CMR Metadata Public
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-1">
-            Freely accessible NASA satellite missions and programmatic Earthdata CMR / Harmony APIs
-            powering GMEWS.
+            All NASA Collection Concept IDs below were live-verified against <code>cmr.earthdata.nasa.gov</code> for Siachen Glacier and 4 Himalayan reference basins.
           </p>
         </div>
 
         <Link
-          href="/time-series"
-          className="px-4 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs font-mono flex items-center gap-1.5 self-start lg:self-auto transition-colors"
+          href="/observations"
+          className="px-4 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs font-mono flex items-center gap-1.5 self-start lg:self-auto"
         >
           <span className="material-symbols-outlined text-[16px]">travel_explore</span>
-          <span>Test Live NASA CMR Query</span>
+          <span>Query Live CMR Granules</span>
         </Link>
       </section>
 
@@ -220,13 +451,13 @@ export function DataSourcesWorkspace() {
             className="rounded-xl bg-slate-900/70 border border-slate-800 p-5 flex flex-col justify-between gap-4 hover:border-sky-500/40 transition-colors"
           >
             <div className="space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex items-start justify-between gap-2">
                 <div>
                   <h2 className="font-heading font-bold text-base text-white">{src.name}</h2>
                   <span className="text-[11px] font-mono text-sky-400">{src.agency}</span>
                 </div>
-                <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-mono uppercase">
-                  Connected
+                <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-mono uppercase shrink-0">
+                  Metadata Live
                 </span>
               </div>
 
@@ -242,58 +473,82 @@ export function DataSourcesWorkspace() {
                   <span className="text-slate-200">{src.revisitCadence}</span>
                 </div>
               </div>
+
+              <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/25 text-[11px] text-amber-200">
+                <strong>Limitation:</strong> {src.limitations}
+              </div>
             </div>
 
             <div className="space-y-2 pt-3 border-t border-slate-800/80">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="text-[10px] font-mono text-slate-500 uppercase mr-1">
-                  CMR Collections:
+                  Verified Concept IDs:
                 </span>
-                {src.cmrShortNames.map((cn) => (
+                {src.verifiedCollectionIds.map((cid) => (
                   <span
-                    key={cn}
+                    key={cid}
                     className="px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-[10px] font-mono text-sky-300"
                   >
-                    {cn}
+                    {cid}
                   </span>
                 ))}
               </div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[10px] font-mono text-slate-500 uppercase mr-1">
-                  Derived Products:
-                </span>
-                {src.primaryIndices.map((idx) => (
-                  <span
-                    key={idx}
-                    className="px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-[10px] font-mono text-emerald-300"
-                  >
-                    {idx}
-                  </span>
-                ))}
+              <div className="flex items-center justify-between text-[10px] font-mono">
+                <span className="text-emerald-300">Metadata: {src.metadataAccess}</span>
+                <span className="text-amber-300">Raw Files: {src.rawDownloadAccess}</span>
               </div>
             </div>
           </div>
         ))}
       </section>
 
-      {/* Programmatic API Reference */}
-      <section className="rounded-xl bg-slate-900/70 border border-slate-800 p-5 space-y-3">
+      {/* Complete Verified Concept ID Reference Table & API Docs */}
+      <section className="rounded-xl bg-slate-900/70 border border-slate-800 p-5 space-y-4">
         <h2 className="font-heading font-semibold text-sm text-white">
-          Internal GMEWS API Endpoints
+          Verified NASA CMR Collection Registry &amp; Internal API Endpoints
         </h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 font-mono text-xs">
-          <div className="p-3.5 rounded-lg bg-slate-950 border border-slate-800 space-y-1">
-            <div className="text-emerald-400 font-semibold">GET /api/observations</div>
-            <p className="text-[11px] text-slate-400 font-sans">
-              Returns filtered 6-month Siachen historical records (`2017–2026`), glacier region
-              metadata, and live 4-tier threshold risk evaluations.
-            </p>
-          </div>
-          <div className="p-3.5 rounded-lg bg-slate-950 border border-slate-800 space-y-1">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs font-mono border border-slate-800">
+            <thead className="bg-slate-950 text-slate-400 text-[10px] uppercase">
+              <tr>
+                <th className="p-2.5 border-b border-slate-800">Short Name</th>
+                <th className="p-2.5 border-b border-slate-800">Concept ID</th>
+                <th className="p-2.5 border-b border-slate-800">Provider</th>
+                <th className="p-2.5 border-b border-slate-800">Start Date</th>
+                <th className="p-2.5 border-b border-slate-800">Public vs Auth</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800/60 text-slate-300">
+              {Object.values(VERIFIED_NASA_COLLECTIONS).map((col) => (
+                <tr key={col.conceptId}>
+                  <td className="p-2.5 text-white font-semibold">{col.shortName} v{col.version}</td>
+                  <td className="p-2.5 text-sky-300">{col.conceptId}</td>
+                  <td className="p-2.5">{col.provider}</td>
+                  <td className="p-2.5">{col.startDate}</td>
+                  <td className="p-2.5 text-[10.5px]">Metadata/Browse: Public • Raw: Earthdata Token</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 font-mono text-xs pt-2">
+          <div className="p-3 rounded-lg bg-slate-950 border border-slate-800 space-y-1">
             <div className="text-sky-400 font-semibold">GET /api/nasa-search</div>
             <p className="text-[11px] text-slate-400 font-sans">
-              Queries NASA Common Metadata Repository (`cmr.earthdata.nasa.gov`) by bounding box,
-              date range, and dataset (`Landsat 8/9`, `ICESat-2`, `MODIS`) with offline fallback.
+              Live NASA CMR proxy with validation, platform separation (L8 vs L9), pagination, and 5-min caching.
+            </p>
+          </div>
+          <div className="p-3 rounded-lg bg-slate-950 border border-slate-800 space-y-1">
+            <div className="text-emerald-400 font-semibold">GET /api/observations</div>
+            <p className="text-[11px] text-slate-400 font-sans">
+              Serves unified provenance-labeled observations, regional baselines, and centralized risk evaluations.
+            </p>
+          </div>
+          <div className="p-3 rounded-lg bg-slate-950 border border-slate-800 space-y-1">
+            <div className="text-amber-400 font-semibold">GET /api/system-status</div>
+            <p className="text-[11px] text-slate-400 font-sans">
+              Probes live NASA CMR health for Siachen collections and reports latest real acquisition timestamps.
             </p>
           </div>
         </div>
@@ -303,37 +558,75 @@ export function DataSourcesWorkspace() {
 }
 
 export function BriefingsWorkspace() {
-  const latest = SIACHEN_HISTORICAL_RECORDS[SIACHEN_HISTORICAL_RECORDS.length - 1];
-  const prev = SIACHEN_HISTORICAL_RECORDS[SIACHEN_HISTORICAL_RECORDS.length - 2];
-  const siteEvaluations = Object.values(MONITORED_SITES).map((site) => ({
-    site,
-    evaluation: evaluateRiskTier(site.metrics),
-  }));
+  const [liveStatus, setLiveStatus] = useState<SystemStatusData | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/system-status")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data) setLiveStatus(data);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Use the latest populated baseline pair (Jan 2024 vs Jul 2024) safely, and disclose 2025–2026 unprocessed state
+  const latestPopulated = useMemo(() => {
+    const populated = SIACHEN_HISTORICAL_RECORDS.filter((r) => r.glacierAreaKm2 !== null);
+    return populated[populated.length - 1] ?? SIACHEN_HISTORICAL_RECORDS[15];
+  }, []);
+
+  const prevPopulated = useMemo(() => {
+    const populated = SIACHEN_HISTORICAL_RECORDS.filter((r) => r.glacierAreaKm2 !== null);
+    return populated[populated.length - 2] ?? SIACHEN_HISTORICAL_RECORDS[14];
+  }, []);
+
+  const siteEvaluations = useMemo(
+    () =>
+      Object.values(MONITORED_SITES).map((site) => ({
+        site,
+        evaluation: evaluateRiskAssessment({
+          ...site.metrics,
+          dataType: site.dataType,
+          uncertaintyNote: site.provenanceNote,
+        }),
+      })),
+    []
+  );
 
   const buildMarkdownBriefing = () => {
     const lines = [
       "# GMEWS Executive Cryosphere Risk Briefing",
-      "**Team Poco • AI Congress 2026**",
+      "**Team Poco • AI Congress**",
       `Generated: ${new Date().toISOString()}`,
       "",
-      "## 1. Primary Target: Siachen Glacier (35.42° N, 77.10° E)",
-      `- Latest Snapshot (${latest.label}): Glacier Area ${latest.glacierAreaKm2} km² | Glacial Lake Area ${latest.glacialLakeAreaKm2} km² | Mean Elevation ${latest.meanSurfaceElevationM} m`,
-      `- 6-Month Change (${prev.label} → ${latest.label}): Lake Expansion +${latest.lakeExpansion6mPct}% | Surface Thinning -${latest.elevationThinningMPerYr} m/yr`,
-      `- Annual Mass Balance: ${latest.massBalanceMweYr} m w.e./yr`,
+      "> **PROVENANCE & LIMITATIONS NOTICE:** Live NASA CMR granule metadata is verified for 2024–2026. Historical 2017–2024 numerical area/elevation/mass-balance figures below are unverified demonstration baselines (`SYNTHETIC`), and 2025–2026 processed metrics remain `UNAVAILABLE` pending authenticated raster/HDF5 extraction (`NASA_EARTHDATA_TOKEN` + GIS worker). Risk thresholds are provisional.",
       "",
-      "## 2. Active Site Risk Evaluations (4-Tier Framework)",
+      "## 1. Live NASA CMR Satellite Coverage (Siachen: 35.42° N, 77.10° E)",
+      `- CMR API Status: ${liveStatus?.status ?? "Not probed"} (${liveStatus?.retrievalStatus ?? "N/A"})`,
+      `- Verified Siachen Granules (2024–2026): ${liveStatus?.totalVerifiedGranules ?? "N/A"} across HLSL30, ATL06, MOD10A1`,
+      `- Latest Authentic Satellite Acquisition: ${liveStatus?.latestAcquisitionDate ?? "N/A"}`,
+      "",
+      `## 2. Latest Populated Baseline Snapshot (${latestPopulated.label} — ${latestPopulated.dataType})`,
+      `- Glacier Area: ${latestPopulated.glacierAreaKm2 ?? "N/A"} km² | Glacial Lake Area: ${latestPopulated.glacialLakeAreaKm2 ?? "N/A"} km² | Mean Elevation: ${latestPopulated.meanSurfaceElevationM ?? "N/A"} m`,
+      `- 2025–2026 Processed Metrics: UNAVAILABLE (raw granules verified in CMR; awaiting raster extraction)`,
+      "",
+      "## 3. Provisional Site Risk Evaluations (4-Tier Framework)",
       ...siteEvaluations.map(
         ({ site, evaluation }) =>
-          `- **${site.name}** (${site.code}) — **${evaluation.tier.toUpperCase()}**: ${evaluation.triggeredRules.join("; ")}`
+          `- **${site.name}** (${site.code}) — **${evaluation.tier.toUpperCase()}** (Confidence: ${evaluation.confidence}, Provenance: ${evaluation.dataType}): ${evaluation.triggeredRules.join("; ")}`
       ),
       "",
-      "## 3. Regional Himalayan Reference Coverage",
+      "## 4. Monitored Glacier Regions (Verified CMR Bounding Boxes)",
       ...GLACIER_REGIONS.map(
-        (r) => `- **${r.name}** (${r.region}): Area ${r.areaKm2} km², Lake ${r.glacialLakeAreaKm2} km², Tier: ${r.riskTier}`
+        (r) => `- **${r.name}** (${r.region}, bbox \`${r.bbox}\`): Baseline Area ${r.areaKm2} km², Provisional Tier: ${r.riskTier}`
       ),
       "",
-      "## 4. Expert Verification Policy",
-      "> Satellite observations alone cannot confirm an imminent glacier collapse or predict the exact timing of a GLOF. Alerts support expert verification and disaster management preparedness rather than automated evacuations.",
+      "## 5. Human-in-the-Loop Verification Policy",
+      "> Satellite observations and experimental 1D GLOF models cannot guarantee flood arrival timing or trigger automated evacuations. All advisories require glaciologist review and civil authority verification.",
     ];
     return lines.join("\n");
   };
@@ -344,10 +637,15 @@ export function BriefingsWorkspace() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `GMEWS-Siachen-Briefing-${latest.date}.md`;
+    a.download = `GMEWS-Siachen-Briefing-${new Date().toISOString().slice(0, 10)}.md`;
     a.click();
     URL.revokeObjectURL(url);
   };
+
+  const areaDiff =
+    latestPopulated.glacierAreaKm2 !== null && prevPopulated.glacierAreaKm2 !== null
+      ? latestPopulated.glacierAreaKm2 - prevPopulated.glacierAreaKm2
+      : null;
 
   return (
     <div className="flex-1 flex flex-col h-[calc(100vh-52px)] overflow-y-auto bg-[#080c14] text-slate-200 p-4 lg:p-6 space-y-6">
@@ -360,22 +658,21 @@ export function BriefingsWorkspace() {
             </h1>
           </div>
           <p className="text-xs text-slate-400 mt-1">
-            Printable and downloadable situation summaries for disaster management authorities and
-            cryosphere specialists.
+            Printable and downloadable situation summaries combining live NASA CMR acquisition status with clearly labeled provisional baseline scenarios.
           </p>
         </div>
 
         <div className="flex items-center gap-2 print:hidden">
           <button
             onClick={handleDownloadMarkdown}
-            className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-mono text-slate-200 flex items-center gap-1.5 transition-colors"
+            className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-mono text-slate-200 flex items-center gap-1.5"
           >
             <span className="material-symbols-outlined text-[16px]">download</span>
             <span>Download .MD</span>
           </button>
           <button
             onClick={() => window.print()}
-            className="px-3.5 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs font-mono flex items-center gap-1.5 transition-colors"
+            className="px-3.5 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs font-mono flex items-center gap-1.5"
           >
             <span className="material-symbols-outlined text-[16px]">print</span>
             <span>Print / Save PDF</span>
@@ -383,56 +680,54 @@ export function BriefingsWorkspace() {
         </div>
       </section>
 
-      {/* Executive Summary Card */}
       <section className="rounded-xl bg-slate-900/70 border border-slate-800 p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-4">
           <div>
             <span className="text-[10px] font-mono text-sky-400 uppercase block">
-              Situation Briefing • {latest.label}
+              Latest NASA CMR Pass: {liveStatus?.latestAcquisitionDate ?? "Probing..."} • Baseline Snapshot: {latestPopulated.label} ({latestPopulated.dataType})
             </span>
             <h2 className="font-heading font-bold text-xl text-white">
               Siachen Basin &amp; Eastern Karakoram Cryosphere Assessment
             </h2>
           </div>
-          <span className="px-3 py-1 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/35 text-xs font-mono font-bold uppercase">
-            1 Critical • 2 Warning • 1 Watch
+          <span className="px-3 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/35 text-xs font-mono font-bold uppercase">
+            Provisional Assessment
           </span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 font-mono">
           <div className="p-4 rounded-xl bg-slate-950/80 border border-slate-800">
-            <span className="text-[10px] text-slate-400 uppercase block">Glacier Area (NDSI)</span>
+            <span className="text-[10px] text-slate-400 uppercase block">Baseline Glacier Area ({latestPopulated.label})</span>
             <span className="text-xl font-bold text-white block mt-1">
-              {latest.glacierAreaKm2.toFixed(1)} km²
+              {latestPopulated.glacierAreaKm2 !== null ? `${latestPopulated.glacierAreaKm2.toFixed(1)} km²` : "N/A"}
             </span>
             <span className="text-[11px] text-amber-400">
-              {(latest.glacierAreaKm2 - prev.glacierAreaKm2).toFixed(2)} km² vs {prev.label}
+              {areaDiff !== null ? `${areaDiff.toFixed(2)} km² vs ${prevPopulated.label}` : "UNAVAILABLE"} ({latestPopulated.dataType})
             </span>
           </div>
           <div className="p-4 rounded-xl bg-slate-950/80 border border-slate-800">
-            <span className="text-[10px] text-slate-400 uppercase block">Glacial Lake Area (NDWI)</span>
+            <span className="text-[10px] text-slate-400 uppercase block">Baseline Lake Area ({latestPopulated.label})</span>
             <span className="text-xl font-bold text-rose-400 block mt-1">
-              {latest.glacialLakeAreaKm2.toFixed(2)} km²
+              {latestPopulated.glacialLakeAreaKm2 !== null ? `${latestPopulated.glacialLakeAreaKm2.toFixed(2)} km²` : "N/A"}
             </span>
             <span className="text-[11px] text-rose-300">
-              +{latest.lakeExpansion6mPct.toFixed(1)}% over 6 months
+              {latestPopulated.lakeExpansion6mPct !== null ? `+${latestPopulated.lakeExpansion6mPct.toFixed(1)}% 6m` : "N/A"} • 2025–2026 Unprocessed
             </span>
           </div>
           <div className="p-4 rounded-xl bg-slate-950/80 border border-slate-800">
-            <span className="text-[10px] text-slate-400 uppercase block">Mean Elevation (ICESat-2)</span>
-            <span className="text-xl font-bold text-sky-300 block mt-1">
-              {latest.meanSurfaceElevationM.toFixed(1)} m
+            <span className="text-[10px] text-slate-400 uppercase block">Verified NASA CMR Granules</span>
+            <span className="text-xl font-bold text-emerald-400 block mt-1">
+              {liveStatus ? liveStatus.totalVerifiedGranules.toLocaleString() : "..."}
             </span>
-            <span className="text-[11px] text-amber-400">
-              -{latest.elevationThinningMPerYr.toFixed(2)} m/yr thinning rate
+            <span className="text-[11px] text-sky-400">
+              Latest Pass: {liveStatus?.latestAcquisitionDate ?? "Probing"} ({liveStatus?.retrievalStatus ?? "..."})
             </span>
           </div>
         </div>
 
-        {/* Site Evaluation Breakdown */}
         <div className="space-y-2.5">
           <h3 className="text-xs font-mono uppercase text-slate-400 font-semibold">
-            Evaluated Risk Triggers by Monitored Site
+            Evaluated Risk Triggers by Monitored Site (Provisional)
           </h3>
           <div className="space-y-2">
             {siteEvaluations.map(({ site, evaluation }) => (
@@ -441,9 +736,12 @@ export function BriefingsWorkspace() {
                 className="p-3.5 rounded-lg bg-slate-950/80 border border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-2"
               >
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-semibold text-sm text-white">{site.name}</span>
                     <span className="text-[10px] font-mono text-slate-500">{site.coords}</span>
+                    <span className="text-[9.5px] font-mono px-1.5 py-0.2 rounded bg-slate-800 text-amber-300">
+                      {evaluation.dataType} • Confidence: {evaluation.confidence}
+                    </span>
                   </div>
                   <p className="text-xs text-slate-400 mt-0.5">
                     {evaluation.triggeredRules.join(" • ")}
@@ -463,8 +761,8 @@ export function BriefingsWorkspace() {
 
         <div className="p-3.5 rounded-lg bg-sky-500/10 border border-sky-500/30 text-xs text-sky-200 leading-relaxed">
           <strong className="text-sky-300">Authority Verification Advisory:</strong> Satellite
-          indicators provide structured early warning intelligence to prioritize expert glaciologist
-          verification and disaster preparedness — they do not automatically trigger evacuations.
+          indicators and experimental 1D GLOF models support expert glaciologist verification and
+          preparedness — they do not replace field instrumentation or automatically trigger evacuations.
         </div>
       </section>
     </div>

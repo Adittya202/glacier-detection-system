@@ -27,23 +27,23 @@ export function TechDocsSection() {
               <div className="grid grid-cols-4 gap-3">
                 <div className="p-2.5 rounded bg-slate-950 border border-slate-800 text-slate-300">
                   <div className="text-white font-bold">Landsat 8</div>
-                  <div className="text-[10px] text-slate-400">30m OLI • NDSI / NDWI / FCC</div>
-                  <div className="text-[9px] text-emerald-400 mt-1">Status: Active (CMR HLSL30)</div>
+                  <div className="text-[10px] text-slate-400">30m OLI • HLSL30 v2.0 (B03/B05/B06)</div>
+                  <div className="text-[9px] text-emerald-400 mt-1">CMR: C2021957657-LPCLOUD</div>
                 </div>
                 <div className="p-2.5 rounded bg-slate-950 border border-slate-800 text-slate-300">
                   <div className="text-white font-bold">Landsat 9</div>
-                  <div className="text-[10px] text-slate-400">30m OLI-2 • SWIR Thermal &amp; Lakes</div>
-                  <div className="text-[9px] text-emerald-400 mt-1">Status: Active (CMR HLSL30)</div>
+                  <div className="text-[10px] text-slate-400">30m OLI-2 • HLSL30 v2.0 (B03/B05/B06)</div>
+                  <div className="text-[9px] text-emerald-400 mt-1">CMR: C2021957657-LPCLOUD</div>
                 </div>
                 <div className="p-2.5 rounded bg-slate-950 border border-slate-800 text-slate-300">
                   <div className="text-white font-bold">ICESat-2</div>
-                  <div className="text-[10px] text-slate-400">ATL06 Photon Laser Altimetry</div>
-                  <div className="text-[9px] text-emerald-400 mt-1">Status: Active (Harmony ATL06)</div>
+                  <div className="text-[10px] text-slate-400">ATL06 &amp; ATL08 V007 Laser Altimetry</div>
+                  <div className="text-[9px] text-emerald-400 mt-1">CMR: C3564876127 / C3565574177</div>
                 </div>
                 <div className="p-2.5 rounded bg-slate-950 border border-slate-800 text-slate-300">
                   <div className="text-white font-bold">MODIS</div>
-                  <div className="text-[10px] text-slate-400">500m Terra/Aqua Regional Snow</div>
-                  <div className="text-[9px] text-emerald-400 mt-1">Status: Active (CMR MOD10A1)</div>
+                  <div className="text-[10px] text-slate-400">500m MOD10A1 / MYD10A1 / MOD09GA</div>
+                  <div className="text-[9px] text-emerald-400 mt-1">CMR: C3835767770 / C3870558188</div>
                 </div>
               </div>
             </div>
@@ -140,15 +140,15 @@ export function TechDocsSection() {
                 <td className="p-3 text-slate-400">Full vector map, telemetry timeline, and site selection.</td>
               </tr>
               <tr>
-                <td className="p-3 font-semibold text-white">GLOF Dam-Break Hydrograph Modeling</td>
+                <td className="p-3 font-semibold text-white">Experimental 1D GLOF Hydrograph Simulator</td>
                 <td className="p-3 font-mono text-slate-400">Simulation</td>
                 <td className="p-3 font-mono text-sky-400">/glof-modeling</td>
                 <td className="p-3">
-                  <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                    Live Operational
+                  <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                    Experimental Simulator
                   </span>
                 </td>
-                <td className="p-3 text-slate-400">Preset scenarios, breach width sliders, wave arrival to settlements.</td>
+                <td className="p-3 text-slate-400">Dynamic Froehlich (2008) &amp; Manning-Strickler routing; not calibrated for civil evacuation guarantees.</td>
               </tr>
               <tr>
                 <td className="p-3 font-semibold text-white">Target Triage &amp; DInSAR Crevasse Dilation</td>

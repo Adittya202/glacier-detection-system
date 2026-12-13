@@ -1,18 +1,25 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import Link from "next/link";
 import {
-  INITIAL_TELEMETRY_STREAM,
   MONITORED_SITES,
   RISK_TIER_DEFINITIONS,
+  type NasaGranuleRecord,
   type RiskTier,
-  type TelemetryStreamItem,
 } from "@/lib/gmews-data";
 
+interface CmrFeedResponse {
+  status: "LIVE" | "CACHED" | "UNAVAILABLE";
+  totalHits: number;
+  granules: NasaGranuleRecord[];
+  retrievedAt: string;
+  error?: string;
+}
+
 export default function CleanMissionControl() {
-  // 1. Layer Shaders
-  const [activeLayer, setActiveLayer] = useState<"sar" | "optical" | "dem" | "thermal">("sar");
+  // 1. Layer Shaders (Schematic Visualization Modes)
+  const [activeLayer, setActiveLayer] = useState<"optical" | "ndsi" | "ndwi" | "dem">("optical");
 
   // 2. Map Pan & Zoom
   const mapRef = useRef<HTMLDivElement>(null);
@@ -26,62 +33,123 @@ export default function CleanMissionControl() {
   const selectedSite = MONITORED_SITES[selectedSiteId] || MONITORED_SITES.teram_shehr;
   const selectedTierStyle = RISK_TIER_DEFINITIONS[selectedSite.riskTier].styles;
 
-  // 4. Timeline Scrubber & Automated Playback
-  const [epochYear, setEpochYear] = useState<number>(2026.8);
+  // 4. Timeline Scrubber & Automated Playback (2017–2024 baseline + 2025–2026 unprocessed indicator)
+  const [epochYear, setEpochYear] = useState<number>(2024.5);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [compareMode, setCompareMode] = useState<"none" | "t12" | "baseline20">("none");
 
   // 5. Alert Filters (Unified 4-Tier: All | Critical | Warning | Watch | Normal)
   const [alertFilter, setAlertFilter] = useState<"All" | RiskTier>("All");
 
-  // 6. Telemetry Streaming Simulation
-  const [isStreaming, setIsStreaming] = useState<boolean>(true);
-  const [feedCategory, setFeedCategory] = useState<string>("all");
-  const [feedItems, setFeedItems] = useState<TelemetryStreamItem[]>(INITIAL_TELEMETRY_STREAM);
+  // 6. Real NASA CMR Granule Feed (NO fabricated telemetry!)
+  const [feedDataset, setFeedDataset] = useState<"all" | "Landsat 8/9" | "ICESat-2" | "MODIS">("all");
+  const [cmrFeed, setCmrFeed] = useState<CmrFeedResponse | null>(null);
+  const [feedLoading, setFeedLoading] = useState<boolean>(true);
+  const [feedError, setFeedError] = useState<string | null>(null);
 
   // 7. Interactive Map Overlays
   const [showBasinPolygons, setShowBasinPolygons] = useState<boolean>(true);
   const [showFlowVectors, setShowFlowVectors] = useState<boolean>(true);
 
+  const allSites = useMemo(() => Object.values(MONITORED_SITES), []);
+  const tierCounts = useMemo(
+    () => ({
+      All: allSites.length,
+      Critical: allSites.filter((s) => s.riskTier === "Critical").length,
+      Warning: allSites.filter((s) => s.riskTier === "Warning").length,
+      Watch: allSites.filter((s) => s.riskTier === "Watch").length,
+      Normal: allSites.filter((s) => s.riskTier === "Normal").length,
+    }),
+    [allSites]
+  );
+
+  const visibleAlertSites = useMemo(
+    () => (alertFilter === "All" ? allSites : allSites.filter((s) => s.riskTier === alertFilter)),
+    [allSites, alertFilter]
+  );
+
   // Timeline Auto-play Loop
   useEffect(() => {
-    let interval: NodeJS.Timeout;
-    if (isPlaying) {
-      interval = setInterval(() => {
-        setEpochYear((prev) => {
-          const next = Number((prev + 0.1).toFixed(1));
-          return next > 2026.8 ? 2024.0 : next;
-        });
-      }, 400);
-    }
+    if (!isPlaying) return;
+    const interval = setInterval(() => {
+      setEpochYear((prev) => {
+        const next = Number((prev + 0.5).toFixed(1));
+        return next > 2026.5 ? 2017.0 : next;
+      });
+    }, 650);
     return () => clearInterval(interval);
   }, [isPlaying]);
 
-  // Periodic Telemetry Simulation
+  // Fetch genuine NASA CMR granules for Siachen
+  const loadCmrFeed = useCallback(async (dataset: string) => {
+    setFeedLoading(true);
+    setFeedError(null);
+    try {
+      const params = new URLSearchParams({
+        dataset,
+        startDate: "2025-01-01",
+        endDate: "2026-12-31",
+        pageSize: "8",
+      });
+      const res = await fetch(`/api/nasa-search?${params.toString()}`);
+      const data = await res.json();
+      if (!res.ok) {
+        setFeedError(data.error || `NASA CMR returned HTTP ${res.status}`);
+        setCmrFeed(null);
+      } else {
+        setCmrFeed({
+          status: data.status,
+          totalHits: data.totalHits ?? 0,
+          granules: data.granules ?? [],
+          retrievedAt: data.retrievedAt ?? new Date().toISOString(),
+        });
+      }
+    } catch {
+      setFeedError("Unable to reach /api/nasa-search. Check network connectivity.");
+      setCmrFeed(null);
+    } finally {
+      setFeedLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
-    if (!isStreaming) return;
-    const timer = setInterval(() => {
-      const now = new Date();
-      const timeStr = now.toTimeString().substring(0, 5);
-      const randomSources = ["LANDSAT 9", "LANDSAT 8", "ICESat-2", "MODIS"];
-      const randomSource = randomSources[Math.floor(Math.random() * randomSources.length)];
-      const newItem: TelemetryStreamItem = {
-        id: Date.now().toString(),
-        time: timeStr,
-        source: randomSource,
-        sourceType:
-          randomSource === "MODIS"
-            ? "modis"
-            : randomSource === "ICESat-2"
-            ? "harmony"
-            : "usgs",
-        title: `${randomSource} Telemetry Sync`,
-        description: `Ingested ${Math.floor(Math.random() * 80 + 20)}MB raw raster slice for Siachen Grid UTM 43N.`,
-      };
-      setFeedItems((prev) => [newItem, ...prev.slice(0, 7)]);
-    }, 12000);
-    return () => clearInterval(timer);
-  }, [isStreaming]);
+    let cancelled = false;
+    const params = new URLSearchParams({
+      dataset: feedDataset,
+      startDate: "2025-01-01",
+      endDate: "2026-12-31",
+      pageSize: "8",
+    });
+    fetch(`/api/nasa-search?${params.toString()}`)
+      .then(async (res) => {
+        const data = await res.json();
+        if (cancelled) return;
+        if (!res.ok) {
+          setFeedError(data.error || `NASA CMR returned HTTP ${res.status}`);
+          setCmrFeed(null);
+        } else {
+          setFeedError(null);
+          setCmrFeed({
+            status: data.status,
+            totalHits: data.totalHits ?? 0,
+            granules: data.granules ?? [],
+            retrievedAt: data.retrievedAt ?? new Date().toISOString(),
+          });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setFeedError("Unable to reach /api/nasa-search. Check network connectivity.");
+          setCmrFeed(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setFeedLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [feedDataset]);
 
   // Mouse Handlers for Map Dragging
   const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -122,37 +190,21 @@ export default function CleanMissionControl() {
     }
   };
 
-  const filteredFeeds = feedItems.filter((item) => {
-    if (feedCategory === "all") return true;
-    if (feedCategory === "satellite")
-      return item.sourceType === "usgs" || item.sourceType === "harmony" || item.sourceType === "modis" || item.sourceType === "esa";
-    if (feedCategory === "cv") return item.sourceType === "cv";
-    if (feedCategory === "alert") return item.sourceType === "alert";
-    return true;
-  });
+  const epochLabel =
+    epochYear >= 2025.0
+      ? `${epochYear % 1 === 0 ? "Jan" : "Jul"} ${Math.floor(epochYear)} (CMR Only — Unprocessed)`
+      : `${epochYear % 1 === 0 ? "Jan" : "Jul"} ${Math.floor(epochYear)} (Baseline)`;
 
   return (
     <div className="flex-1 flex flex-col h-[calc(100vh-52px)] overflow-hidden p-3.5 bg-[#080c14] text-slate-200 select-none">
-      {/* MAIN WORKSPACE: GEOSPATIAL INTELLIGENCE MAP (68-70%) & OBSERVATION FEED (30-32%) */}
+      {/* MAIN WORKSPACE: GEOSPATIAL INTELLIGENCE MAP (68%) & LIVE NASA CMR + ADVISORY PANEL (32%) */}
       <div className="flex-1 grid grid-cols-1 xl:grid-cols-12 gap-3.5 h-full min-h-0 overflow-hidden">
         {/* LEFT: EXPANSIVE GEOSPATIAL MAP CANVAS (COL-SPAN-8) */}
         <div className="xl:col-span-8 flex flex-col h-full min-h-0 rounded-xl bg-slate-900/70 border border-slate-800 overflow-hidden relative shadow-xl backdrop-blur-md">
           {/* Floating Map Top Control Bar */}
           <div className="absolute top-3.5 left-3.5 right-3.5 z-20 flex flex-wrap items-center justify-between gap-3 pointer-events-none">
-            {/* Layer Switcher Pills */}
+            {/* Visualization Mode Pills */}
             <div className="pointer-events-auto flex items-center p-1 rounded-lg bg-slate-950/85 backdrop-blur-md border border-slate-700/60 shadow-lg gap-1">
-              <button
-                onClick={() => setActiveLayer("sar")}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all ${
-                  activeLayer === "sar"
-                    ? "bg-sky-500 text-white shadow-sm"
-                    : "text-slate-300 hover:text-white hover:bg-slate-800/80"
-                }`}
-              >
-                <span className="material-symbols-outlined text-[15px]">radar</span>
-                <span>SAR Coherence</span>
-              </button>
-
               <button
                 onClick={() => setActiveLayer("optical")}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all ${
@@ -162,31 +214,43 @@ export default function CleanMissionControl() {
                 }`}
               >
                 <span className="material-symbols-outlined text-[15px]">satellite_alt</span>
-                <span>Optical RGB</span>
+                <span>Optical Preview</span>
+              </button>
+
+              <button
+                onClick={() => setActiveLayer("ndsi")}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all ${
+                  activeLayer === "ndsi"
+                    ? "bg-sky-500 text-white shadow-sm"
+                    : "text-slate-300 hover:text-white hover:bg-slate-800/80"
+                }`}
+              >
+                <span className="material-symbols-outlined text-[15px]">ac_unit</span>
+                <span>NDSI Overlay</span>
+              </button>
+
+              <button
+                onClick={() => setActiveLayer("ndwi")}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all ${
+                  activeLayer === "ndwi"
+                    ? "bg-cyan-500 text-slate-950 shadow-sm"
+                    : "text-slate-300 hover:text-white hover:bg-slate-800/80"
+                }`}
+              >
+                <span className="material-symbols-outlined text-[15px]">water</span>
+                <span>NDWI Overlay</span>
               </button>
 
               <button
                 onClick={() => setActiveLayer("dem")}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all ${
                   activeLayer === "dem"
-                    ? "bg-sky-500 text-white shadow-sm"
+                    ? "bg-amber-500 text-slate-950 shadow-sm"
                     : "text-slate-300 hover:text-white hover:bg-slate-800/80"
                 }`}
               >
                 <span className="material-symbols-outlined text-[15px]">layers</span>
-                <span>Elevation DEM</span>
-              </button>
-
-              <button
-                onClick={() => setActiveLayer("thermal")}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all ${
-                  activeLayer === "thermal"
-                    ? "bg-amber-500 text-white shadow-sm"
-                    : "text-slate-300 hover:text-white hover:bg-slate-800/80"
-                }`}
-              >
-                <span className="material-symbols-outlined text-[15px]">device_thermostat</span>
-                <span>Thermal IR</span>
+                <span>Elevation Relief</span>
               </button>
 
               <div className="w-px h-4 bg-slate-700 mx-0.5" />
@@ -198,7 +262,7 @@ export default function CleanMissionControl() {
                     ? "bg-sky-500/20 text-sky-300 border border-sky-500/30"
                     : "text-slate-400 hover:text-white"
                 }`}
-                title="Toggle Flow Vectors"
+                title="Toggle Schematic Flow Vectors"
               >
                 <span className="material-symbols-outlined text-[14px]">trending_flat</span>
                 <span>Vectors</span>
@@ -211,7 +275,7 @@ export default function CleanMissionControl() {
                     ? "bg-amber-500/20 text-amber-300 border border-amber-500/30"
                     : "text-slate-400 hover:text-white"
                 }`}
-                title="Toggle Basin Masks"
+                title="Toggle Schematic Basin Masks"
               >
                 <span className="material-symbols-outlined text-[14px]">water_drop</span>
                 <span>Basins</span>
@@ -221,7 +285,7 @@ export default function CleanMissionControl() {
             {/* Map View Coordinates & Zoom HUD */}
             <div className="pointer-events-auto flex items-center gap-2">
               <div className="flex items-center px-3 py-1.5 rounded-lg bg-slate-950/85 backdrop-blur-md border border-slate-700/60 shadow-lg text-xs font-mono text-slate-300">
-                <span className="text-sky-400 mr-2 font-medium">Siachen Basin</span>
+                <span className="text-sky-400 mr-2 font-medium">Siachen Schematic</span>
                 <span className="text-slate-500 mr-2">|</span>
                 <span className="text-slate-200">{selectedSite.elevation}</span>
               </div>
@@ -253,43 +317,58 @@ export default function CleanMissionControl() {
             </div>
           </div>
 
-          {/* Interactive Satellite Canvas with Pan & Zoom */}
+          {/* Interactive Schematic Canvas with Pan & Zoom */}
           <div
             ref={mapRef}
             onMouseDown={handleMouseDown}
             onMouseMove={handleMouseMove}
             onMouseUp={handleMouseUp}
+            onMouseLeave={handleMouseUp}
             onWheel={handleWheel}
             className={`relative w-full flex-1 min-h-[440px] bg-[#050810] flex items-center justify-center overflow-hidden ${
               isDragging ? "cursor-grabbing" : "cursor-grab"
             }`}
           >
+            {/* Active Compare Mode Banner */}
+            {compareMode !== "none" && (
+              <div className="absolute top-16 left-4 z-20 px-3 py-1.5 rounded-lg bg-sky-500/15 border border-sky-500/40 backdrop-blur-md text-[11px] font-mono text-sky-200 flex items-center gap-2">
+                <span className="material-symbols-outlined text-[14px] text-sky-400">compare</span>
+                <span>
+                  {compareMode === "t12"
+                    ? "Comparing selected epoch vs. T-12 Months (Visual baseline overlay)"
+                    : "Comparing selected epoch vs. Baseline 2020 (719.0 km² ref)"}
+                </span>
+                <Link href="/investigate" className="underline text-sky-300 hover:text-white ml-1">
+                  Open Swipe View
+                </Link>
+              </div>
+            )}
+
             <div
               className="relative w-full h-full origin-center transition-transform duration-75 ease-out"
               style={{
                 transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
               }}
             >
-              {/* Satellite Orthomosaic Texture */}
+              {/* Schematic Valley Basemap */}
               <div
                 className={`absolute inset-0 w-full h-full bg-cover bg-center transition-all duration-500 ${
-                  activeLayer === "sar"
-                    ? "opacity-55 saturate-150 contrast-125 filter hue-rotate-15"
+                  activeLayer === "ndsi"
+                    ? "opacity-55 saturate-150 contrast-125 filter hue-rotate-180"
+                    : activeLayer === "ndwi"
+                    ? "opacity-60 saturate-200 contrast-125 filter hue-rotate-90"
                     : activeLayer === "dem"
                     ? "opacity-60 saturate-50 contrast-150 filter invert"
-                    : activeLayer === "thermal"
-                    ? "opacity-55 saturate-200 contrast-125 filter hue-rotate-90"
-                    : "opacity-50 mix-blend-luminosity"
+                    : "opacity-55"
                 }`}
                 style={{
                   backgroundImage: `url('/images/glof-valley-sat.jpg')`,
                 }}
               />
 
-              {/* Refined Vignette */}
               <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-transparent to-slate-950/50 pointer-events-none" />
 
-              {/* Crisp SVG Vector Overlay */}
+              {/* Schematic SVG Vector Overlay */}
               <svg
                 className="absolute inset-0 w-full h-full pointer-events-none"
                 preserveAspectRatio="xMidYMid slice"
@@ -306,7 +385,7 @@ export default function CleanMissionControl() {
                   </linearGradient>
                 </defs>
 
-                {/* ICESat-2 Ground Track */}
+                {/* Schematic ICESat-2 Ground Track */}
                 <line
                   opacity="0.35"
                   stroke="#38bdf8"
@@ -322,10 +401,10 @@ export default function CleanMissionControl() {
                   fontFamily="Space Grotesk, monospace"
                   fontSize="10"
                   opacity="0.6"
-                  x="600"
+                  x="560"
                   y="420"
                 >
-                  ICESat-2 Track #0721 [ATL06]
+                  ICESat-2 ATL06 Track Corridor (Schematic)
                 </text>
 
                 {/* SIACHEN GLACIER MAIN SERPENTINE TRUNK */}
@@ -403,16 +482,6 @@ export default function CleanMissionControl() {
                       stroke="#f43f5e"
                       strokeWidth="1.2"
                     />
-                    <circle
-                      cx="455"
-                      cy="275"
-                      fill="none"
-                      opacity="0.35"
-                      r="22"
-                      stroke="#f43f5e"
-                      strokeDasharray="3,3"
-                      strokeWidth="1"
-                    />
                   </g>
                 )}
 
@@ -428,15 +497,6 @@ export default function CleanMissionControl() {
                     stroke="#f59e0b"
                     strokeDasharray="5,4"
                     strokeWidth="1.5"
-                  />
-                  <ellipse
-                    cx="180"
-                    cy="250"
-                    fill="#0284c7"
-                    rx="9"
-                    ry="6"
-                    stroke="#38bdf8"
-                    strokeWidth="1"
                   />
                   <circle cx="182" cy="180" fill="#f59e0b" r="4" />
                 </g>
@@ -457,10 +517,10 @@ export default function CleanMissionControl() {
                 </g>
               </svg>
 
-              {/* Minimal Clean Site Badges */}
+              {/* Site Marker Pills */}
               <div
                 onClick={() => focusSite("saltoro_ridge")}
-                className="absolute left-[18%] top-[34%] pointer-events-auto cursor-pointer group"
+                className="absolute left-[18%] top-[34%] pointer-events-auto cursor-pointer"
               >
                 <div
                   className={`flex items-center gap-2 px-2.5 py-1 rounded-lg backdrop-blur-md border shadow-md transition-all ${
@@ -471,13 +531,12 @@ export default function CleanMissionControl() {
                 >
                   <span className="w-2 h-2 rounded-full bg-amber-400" />
                   <span className="text-xs font-medium text-slate-200">Saltoro Hanging Wall</span>
-                  <span className="text-[10px] font-mono text-amber-400">420k m³ Hazard</span>
                 </div>
               </div>
 
               <div
                 onClick={() => focusSite("siachen_trunk")}
-                className="absolute left-[38%] top-[22%] pointer-events-auto cursor-pointer group"
+                className="absolute left-[38%] top-[22%] pointer-events-auto cursor-pointer"
               >
                 <div
                   className={`flex items-center gap-2 px-2.5 py-1 rounded-lg backdrop-blur-md border shadow-md transition-all ${
@@ -487,41 +546,48 @@ export default function CleanMissionControl() {
                   }`}
                 >
                   <span className="w-2 h-2 rounded-full bg-sky-400" />
-                  <span className="text-xs font-medium text-slate-200">Siachen Trunk [SC-01]</span>
-                  <span className="text-[10px] font-mono text-slate-400">Flow: 0.28 m/d</span>
+                  <span className="text-xs font-medium text-slate-200">Siachen Trunk [SM-01]</span>
                 </div>
               </div>
             </div>
 
-            {/* Sleek Floating Site Inspector Card (Bottom-Right HUD) */}
-            <div className="absolute right-4 bottom-4 z-20 w-76 rounded-xl bg-slate-950/90 backdrop-blur-md border border-slate-700/70 p-4 shadow-2xl transition-all">
+            {/* Provenance Footer Badge (Bottom-Left) */}
+            <div className="absolute left-4 bottom-4 z-20 px-2.5 py-1 rounded-lg bg-slate-950/85 border border-slate-800 text-[10px] font-mono text-slate-400">
+              Schematic Basin Map • Live NASA Public Browse available in{" "}
+              <Link href="/observations" className="text-sky-400 underline hover:text-sky-300">
+                Observations
+              </Link>
+            </div>
+
+            {/* Floating Site Inspector Card (Bottom-Right HUD) */}
+            <div className="absolute right-4 bottom-4 z-20 w-80 rounded-xl bg-slate-950/90 backdrop-blur-md border border-slate-700/70 p-4 shadow-2xl transition-all">
               <div className="flex items-center justify-between pb-2 border-b border-slate-800">
-                <div className="flex items-center gap-2">
-                  <span className={`w-2.5 h-2.5 rounded-full ${selectedTierStyle.dot}`} />
-                  <span className="font-medium text-xs text-white truncate max-w-[140px]">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${selectedTierStyle.dot}`} />
+                  <span className="font-medium text-xs text-white truncate">
                     {selectedSite.name}
                   </span>
                 </div>
                 <span
-                  className={`px-2 py-0.5 rounded-full text-[9px] font-semibold font-mono uppercase ${selectedTierStyle.badge}`}
+                  className={`px-2 py-0.5 rounded-full text-[9px] font-semibold font-mono uppercase shrink-0 ${selectedTierStyle.badge}`}
                 >
                   {selectedSite.riskTier}
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 gap-2 mt-3 mb-3">
+              <div className="grid grid-cols-2 gap-2 mt-3 mb-2">
                 <div className="p-2 rounded-lg bg-slate-900/60 border border-slate-800/80 flex flex-col">
-                  <span className="text-[9px] text-slate-400 uppercase font-medium">Vol / Storage</span>
+                  <span className="text-[9px] text-slate-400 uppercase font-medium">Scenario Volume</span>
                   <span className="text-xs font-mono font-bold text-white mt-0.5">{selectedSite.volume}</span>
-                  <span className="text-[9px] font-mono text-rose-400">{selectedSite.volumeTrend}</span>
+                  <span className="text-[9px] font-mono text-amber-400">{selectedSite.volumeTrend}</span>
                 </div>
 
                 <div className="p-2 rounded-lg bg-slate-900/60 border border-slate-800/80 flex flex-col">
-                  <span className="text-[9px] text-slate-400 uppercase font-medium">Displacement</span>
+                  <span className="text-[9px] text-slate-400 uppercase font-medium">Thinning Rate</span>
                   <span className="text-xs font-mono font-bold text-sky-400 mt-0.5">
                     {selectedSite.displacement}
                   </span>
-                  <span className="text-[9px] text-slate-400 font-mono">InSAR Verified</span>
+                  <span className="text-[9px] text-slate-400 font-mono">{selectedSite.dataType}</span>
                 </div>
               </div>
 
@@ -540,7 +606,7 @@ export default function CleanMissionControl() {
                 <Link
                   href="/glof-modeling"
                   className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium transition-all"
-                  title="Hazard Simulation"
+                  title="Experimental GLOF Simulator"
                 >
                   GLOF Sim
                 </Link>
@@ -550,37 +616,28 @@ export default function CleanMissionControl() {
 
           {/* Bottom Time-Scrubber Timeline Strip */}
           <div className="px-5 py-3 bg-slate-950/80 border-t border-slate-800/80 flex items-center gap-4 z-20 shrink-0">
-            {/* Play/Pause Button */}
             <button
               onClick={() => setIsPlaying(!isPlaying)}
               className="w-8 h-8 rounded-full bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/40 text-sky-400 flex items-center justify-center transition-all shadow-sm active:scale-95"
-              title={isPlaying ? "Pause Playback" : "Play Epoch Timeline"}
+              title={isPlaying ? "Pause Playback" : "Play 6-Month Timeline"}
             >
               <span className="material-symbols-outlined text-[18px]">
                 {isPlaying ? "pause" : "play_arrow"}
               </span>
             </button>
 
-            {/* Date Range Labels */}
-            <div className="flex items-center gap-2 text-xs font-mono">
-              <span className="text-slate-400">Jan 2024</span>
+            <div className="flex items-center gap-2 text-xs font-mono shrink-0">
+              <span className="text-slate-400">2017</span>
               <span className="text-slate-600">/</span>
-              <span className="text-sky-300 font-semibold">
-                {epochYear >= 2026.5
-                  ? "Sep 2026 (Live)"
-                  : epochYear >= 2025.5
-                  ? `Jun ${Math.floor(epochYear)}`
-                  : `Jan ${Math.floor(epochYear)}`}
-              </span>
+              <span className="text-sky-300 font-semibold">{epochLabel}</span>
             </div>
 
-            {/* Scrubber Slider */}
             <div className="flex-1 relative flex items-center">
               <input
                 type="range"
-                min="2024.0"
-                max="2026.8"
-                step="0.1"
+                min="2017.0"
+                max="2026.5"
+                step="0.5"
                 value={epochYear}
                 onChange={(e) => {
                   setEpochYear(parseFloat(e.target.value));
@@ -590,8 +647,7 @@ export default function CleanMissionControl() {
               />
             </div>
 
-            {/* Comparison Presets */}
-            <div className="flex items-center gap-1 bg-slate-900/90 px-1.5 py-1 rounded-lg border border-slate-800 text-xs font-mono">
+            <div className="flex items-center gap-1 bg-slate-900/90 px-1.5 py-1 rounded-lg border border-slate-800 text-xs font-mono shrink-0">
               <span className="text-slate-400 px-1 text-[11px]">Compare:</span>
               <button
                 onClick={() => setCompareMode(compareMode === "t12" ? "none" : "t12")}
@@ -611,260 +667,193 @@ export default function CleanMissionControl() {
                     : "text-slate-400 hover:text-slate-200"
                 }`}
               >
-                Baseline '20
+                Baseline &apos;20
               </button>
             </div>
           </div>
         </div>
 
-        {/* RIGHT: OBSERVATION & ADVISORY PANEL (COL-SPAN-4) */}
-        <div className="xl:col-span-4 flex flex-col gap-4 overflow-hidden">
-          {/* ACTIVE ALERTS SECTION (PALANTIR-STYLE CLEAN ACCENT CARDS) */}
-          <div className="flex flex-col gap-2.5">
-            <div className="flex items-center justify-between">
+        {/* RIGHT: PROVISIONAL ADVISORIES & LIVE NASA CMR GRANULES (COL-SPAN-4) */}
+        <div className="xl:col-span-4 flex flex-col gap-3.5 overflow-hidden min-h-0">
+          {/* ACTIVE ADVISORIES SECTION (DYNAMICALLY RENDERED FOR ALL MATCHING SITES) */}
+          <div className="flex flex-col gap-2 max-h-[48%] overflow-hidden">
+            <div className="flex items-center justify-between gap-2 shrink-0">
               <div className="flex items-center gap-2">
                 <span className="material-symbols-outlined text-[17px] text-rose-400">
                   crisis_alert
                 </span>
                 <span className="font-heading text-sm font-semibold text-white">
-                  Environmental Advisories
+                  Provisional Advisories
                 </span>
               </div>
 
-              {/* Alert Filter Tabs */}
               <div className="flex items-center gap-1 text-[10px] font-mono">
-                <button
-                  onClick={() => setAlertFilter("All")}
-                  className={`px-2 py-0.5 rounded ${
-                    alertFilter === "All"
-                      ? "bg-slate-800 text-white font-medium"
-                      : "text-slate-400 hover:text-slate-200"
-                  }`}
-                >
-                  All (4)
-                </button>
-                <button
-                  onClick={() => setAlertFilter("Critical")}
-                  className={`px-2 py-0.5 rounded ${
-                    alertFilter === "Critical"
-                      ? "bg-rose-500/20 text-rose-300 font-medium"
-                      : "text-slate-400 hover:text-rose-300"
-                  }`}
-                >
-                  Critical (1)
-                </button>
-                <button
-                  onClick={() => setAlertFilter("Warning")}
-                  className={`px-2 py-0.5 rounded ${
-                    alertFilter === "Warning"
-                      ? "bg-amber-500/20 text-amber-300 font-medium"
-                      : "text-slate-400 hover:text-amber-300"
-                  }`}
-                >
-                  Warning (2)
-                </button>
-                <button
-                  onClick={() => setAlertFilter("Watch")}
-                  className={`px-2 py-0.5 rounded ${
-                    alertFilter === "Watch"
-                      ? "bg-sky-500/20 text-sky-300 font-medium"
-                      : "text-slate-400 hover:text-sky-300"
-                  }`}
-                >
-                  Watch (1)
-                </button>
+                {(["All", "Critical", "Warning", "Watch"] as const).map((tier) => (
+                  <button
+                    key={tier}
+                    onClick={() => setAlertFilter(tier)}
+                    className={`px-2 py-0.5 rounded transition-colors ${
+                      alertFilter === tier
+                        ? tier === "Critical"
+                          ? "bg-rose-500/20 text-rose-300 font-medium"
+                          : tier === "Warning"
+                          ? "bg-amber-500/20 text-amber-300 font-medium"
+                          : tier === "Watch"
+                          ? "bg-sky-500/20 text-sky-300 font-medium"
+                          : "bg-slate-800 text-white font-medium"
+                        : "text-slate-400 hover:text-slate-200"
+                    }`}
+                  >
+                    {tier} ({tierCounts[tier]})
+                  </button>
+                ))}
               </div>
             </div>
 
-            {/* Card 1: Critical - Teram Shehr */}
-            {(alertFilter === "All" || alertFilter === "Critical") && (
-              <div
-                onClick={() => focusSite("teram_shehr")}
-                className={`p-3.5 rounded-xl bg-slate-900/60 border transition-all flex flex-col gap-2 shadow-sm relative overflow-hidden cursor-pointer backdrop-blur-md ${
-                  selectedSiteId === "teram_shehr"
-                    ? "border-rose-500 ring-1 ring-rose-500/60"
-                    : "border-slate-800 hover:border-slate-700"
-                }`}
-              >
-                <div className="absolute top-0 left-0 bottom-0 w-1 bg-rose-500" />
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="px-1.5 py-0.2 rounded bg-rose-500/20 text-rose-300 text-[9px] font-mono font-bold uppercase">
-                      Critical
-                    </span>
-                    <span className="text-xs font-semibold text-white">
-                      Teram Shehr Subglacial Basin
-                    </span>
-                  </div>
-                  <span className="text-[10px] font-mono text-slate-400">14m ago</span>
-                </div>
-                <p className="text-[11px] text-slate-300 leading-relaxed">
-                  Multiple moraine structural integrity thresholds exceeded. Proglacial melt volume reached historical seasonal high.
-                </p>
-                {/* Stats Grid */}
-                <div className="grid grid-cols-2 gap-2 my-0.5">
-                  <div className="p-2 rounded-lg bg-slate-950/60 border border-slate-800/80">
-                    <span className="text-[9px] text-slate-400 uppercase block font-medium">
-                      Lake Expansion
-                    </span>
-                    <span className="text-xs font-mono font-bold text-rose-400">
-                      +42.0% Volume
-                    </span>
-                  </div>
-                  <div className="p-2 rounded-lg bg-slate-950/60 border border-slate-800/80">
-                    <span className="text-[9px] text-slate-400 uppercase block font-medium">
-                      Moraine Deficit
-                    </span>
-                    <span className="text-xs font-mono font-bold text-rose-400">
-                      -2.8m (ICESat-2)
-                    </span>
-                  </div>
-                </div>
-                <div className="flex items-center justify-between pt-1">
-                  <span className="text-[10px] text-slate-400">Expert Verification Required</span>
-                  <Link
-                    href="/investigate"
-                    className="flex items-center gap-1 text-[11px] font-medium text-sky-400 hover:text-sky-300 transition-colors"
+            <div className="overflow-y-auto space-y-2 pr-1">
+              {visibleAlertSites.map((site) => {
+                const style = RISK_TIER_DEFINITIONS[site.riskTier].styles;
+                const isSelected = selectedSiteId === site.id;
+                return (
+                  <div
+                    key={site.id}
+                    onClick={() => focusSite(site.id)}
+                    className={`p-3 rounded-xl bg-slate-900/60 border transition-all flex flex-col gap-1.5 shadow-sm relative overflow-hidden cursor-pointer backdrop-blur-md ${
+                      isSelected ? style.borderActive : "border-slate-800 hover:border-slate-700"
+                    }`}
                   >
-                    <span>Investigate Site</span>
-                    <span className="material-symbols-outlined text-[13px]">arrow_forward</span>
-                  </Link>
-                </div>
-              </div>
-            )}
-
-            {/* Card 2: Warning - Saltoro Hanging Wall */}
-            {(alertFilter === "All" || alertFilter === "Warning") && (
-              <div
-                onClick={() => focusSite("saltoro_ridge")}
-                className={`p-3.5 rounded-xl bg-slate-900/60 border transition-all flex flex-col gap-2 shadow-sm relative overflow-hidden cursor-pointer backdrop-blur-md ${
-                  selectedSiteId === "saltoro_ridge"
-                    ? "border-amber-500 ring-1 ring-amber-500/60"
-                    : "border-slate-800 hover:border-slate-700"
-                }`}
-              >
-                <div className="absolute top-0 left-0 bottom-0 w-1 bg-amber-500" />
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 text-[9px] font-mono font-bold uppercase">
-                      Warning
-                    </span>
-                    <span className="text-xs font-semibold text-white">Saltoro Hanging Wall</span>
+                    <div className={`absolute top-0 left-0 bottom-0 w-1 ${style.accentBar}`} />
+                    <div className="flex items-center justify-between gap-2 pl-1">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className={`px-1.5 py-0.2 rounded text-[9px] font-mono font-bold uppercase ${style.badge}`}>
+                          {site.riskTier}
+                        </span>
+                        <span className="text-xs font-semibold text-white truncate">{site.name}</span>
+                      </div>
+                      <span className="text-[9px] font-mono text-slate-400 shrink-0">
+                        {site.dataType}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-300 leading-relaxed pl-1 line-clamp-2">
+                      {site.description}
+                    </p>
+                    <div className="flex items-center justify-between pt-1 pl-1 text-[10px] font-mono">
+                      <span className="text-slate-400">
+                        Lake +{site.metrics.lakeExpansion6mPct ?? "N/A"}% • Retreat {site.metrics.retreatRateMPerYr ?? "N/A"} m/yr
+                      </span>
+                      <Link
+                        href="/alerts"
+                        className="text-sky-400 hover:text-sky-300 font-sans font-medium flex items-center gap-0.5"
+                      >
+                        <span>Evaluate</span>
+                        <span className="material-symbols-outlined text-[12px]">arrow_forward</span>
+                      </Link>
+                    </div>
                   </div>
-                  <span className="text-[10px] font-mono text-slate-400">48m ago</span>
-                </div>
-                <p className="text-[11px] text-slate-300 leading-relaxed">
-                  Crevasse cleavage widening along 420,000 m³ hanging serac ice mass. Flow acceleration +112% relative to 2024 baseline.
-                </p>
-                <div className="flex items-center justify-between pt-1">
-                  <span className="text-[10px] font-mono text-amber-400">Dam Factor: 1.14 Marginal</span>
-                  <Link
-                    href="/investigate"
-                    className="flex items-center gap-1 text-[11px] font-medium text-sky-400 hover:text-sky-300 transition-colors"
-                  >
-                    <span>Investigate Site</span>
-                    <span className="material-symbols-outlined text-[13px]">arrow_forward</span>
-                  </Link>
-                </div>
-              </div>
-            )}
-
-            {/* Card 3: Watch - Nubra Valley Outflow Snout */}
-            {alertFilter === "Watch" && (
-              <div
-                onClick={() => focusSite("nubra_snout")}
-                className={`p-3.5 rounded-xl bg-slate-900/60 border transition-all flex flex-col gap-2 shadow-sm relative overflow-hidden cursor-pointer backdrop-blur-md ${
-                  selectedSiteId === "nubra_snout"
-                    ? "border-sky-500 ring-1 ring-sky-500/60"
-                    : "border-slate-800 hover:border-slate-700"
-                }`}
-              >
-                <div className="absolute top-0 left-0 bottom-0 w-1 bg-sky-500" />
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="px-1.5 py-0.2 rounded bg-sky-500/20 text-sky-300 text-[9px] font-mono font-bold uppercase">
-                      Watch
-                    </span>
-                    <span className="text-xs font-semibold text-white">Nubra Valley Outflow Snout</span>
-                  </div>
-                  <span className="text-[10px] font-mono text-slate-400">1h 10m ago</span>
-                </div>
-                <p className="text-[11px] text-slate-300 leading-relaxed">
-                  {MONITORED_SITES.nubra_snout.description}
-                </p>
-              </div>
-            )}
+                );
+              })}
+            </div>
           </div>
 
-          {/* LIVE ACTIVITY & SENSOR INGEST FEED */}
-          <div className="flex-1 flex flex-col rounded-xl bg-slate-900/60 border border-slate-800 p-4 overflow-hidden shadow-sm min-h-[220px] backdrop-blur-md">
-            <div className="flex items-center justify-between pb-2.5 border-b border-slate-800/80 mb-2.5 shrink-0">
+          {/* LIVE NASA CMR GRANULE FEED (REPLACES FABRICATED RANDOM TELEMETRY) */}
+          <div className="flex-1 flex flex-col rounded-xl bg-slate-900/60 border border-slate-800 p-3.5 overflow-hidden shadow-sm min-h-[220px] backdrop-blur-md">
+            <div className="flex items-center justify-between pb-2.5 border-b border-slate-800 shrink-0">
               <div className="flex items-center gap-2">
-                <span className="material-symbols-outlined text-[17px] text-sky-400">
-                  dynamic_feed
-                </span>
+                <span className="material-symbols-outlined text-[16px] text-sky-400">satellite_alt</span>
                 <span className="font-heading text-xs font-semibold text-white">
-                  Live Telemetry &amp; Ingest
+                  NASA CMR Granules (Siachen)
                 </span>
+                {cmrFeed && (
+                  <span
+                    className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold ${
+                      cmrFeed.status === "LIVE"
+                        ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                        : cmrFeed.status === "CACHED"
+                        ? "bg-sky-500/15 text-sky-300 border border-sky-500/30"
+                        : "bg-amber-500/15 text-amber-300 border border-amber-500/30"
+                    }`}
+                  >
+                    {cmrFeed.status}
+                  </span>
+                )}
               </div>
 
-              {/* Streaming Toggle */}
               <button
-                onClick={() => setIsStreaming(!isStreaming)}
-                className="flex items-center gap-1.5 text-[10px] font-mono text-emerald-400 px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20"
+                onClick={() => loadCmrFeed(feedDataset)}
+                disabled={feedLoading}
+                className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-[10px] font-mono text-slate-300 flex items-center gap-1 transition-colors"
+                title="Refresh live NASA CMR metadata"
               >
-                <span
-                  className={`w-1.5 h-1.5 rounded-full ${
-                    isStreaming ? "bg-emerald-400" : "bg-slate-500"
-                  }`}
-                />
-                <span>{isStreaming ? "Streaming" : "Paused"}</span>
+                <span className="material-symbols-outlined text-[13px]">refresh</span>
+                <span>{feedLoading ? "Querying..." : "Refresh"}</span>
               </button>
             </div>
 
-            {/* Stream Filter Pills */}
-            <div className="flex items-center gap-1 mb-2 pb-1.5 border-b border-slate-800/40 text-[9px] font-mono overflow-x-auto shrink-0">
-              {["all", "satellite", "cv", "alert"].map((cat) => (
+            {/* Dataset Filter Tabs */}
+            <div className="flex items-center gap-1 py-2 shrink-0 text-[10px] font-mono">
+              {(["all", "Landsat 8/9", "ICESat-2", "MODIS"] as const).map((ds) => (
                 <button
-                  key={cat}
-                  onClick={() => setFeedCategory(cat)}
-                  className={`px-2 py-0.5 rounded capitalize ${
-                    feedCategory === cat
-                      ? "bg-slate-800 text-white font-medium"
-                      : "text-slate-400 hover:text-slate-200"
+                  key={ds}
+                  onClick={() => setFeedDataset(ds)}
+                  className={`px-2 py-0.5 rounded transition-colors ${
+                    feedDataset === ds
+                      ? "bg-sky-500/20 text-sky-300 border border-sky-500/30"
+                      : "text-slate-400 hover:text-white bg-slate-950/60"
                   }`}
                 >
-                  {cat}
+                  {ds === "all" ? "All NASA" : ds}
                 </button>
               ))}
             </div>
 
-            {/* Feed Items */}
-            <div className="flex-1 overflow-y-auto pr-1 flex flex-col gap-2">
-              {filteredFeeds.map((item) => (
-                <div key={item.id} className="flex items-start gap-2.5">
-                  <span className="text-[10px] font-mono text-slate-500 mt-0.5 shrink-0">
-                    {item.time}
-                  </span>
-                  <div className="flex-1 p-2 rounded-lg bg-slate-950/60 border border-slate-800/80 hover:border-slate-700 transition-colors">
-                    <div className="flex items-center justify-between mb-0.5">
-                      <span className="text-[11px] font-medium text-slate-200">{item.title}</span>
-                      <span
-                        className={`text-[8px] font-mono px-1.5 py-0.2 rounded ${
-                          item.sourceType === "alert"
-                            ? "bg-rose-500/20 text-rose-300"
-                            : item.sourceType === "cv"
-                            ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
-                            : "bg-slate-800 text-slate-400"
-                        }`}
-                      >
-                        {item.source}
+            {/* Granule List / Error / Empty State */}
+            <div className="flex-1 overflow-y-auto space-y-2 pr-1">
+              {feedLoading && !cmrFeed ? (
+                <div className="p-4 text-center text-xs font-mono text-slate-400">
+                  Querying cmr.earthdata.nasa.gov for Siachen granules...
+                </div>
+              ) : feedError ? (
+                <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300 space-y-1">
+                  <div className="font-mono font-semibold">NASA CMR Query Failed</div>
+                  <p className="text-[11px] text-rose-200/80">{feedError}</p>
+                </div>
+              ) : cmrFeed && cmrFeed.granules.length === 0 ? (
+                <div className="p-4 text-center text-xs font-mono text-slate-400">
+                  No matching NASA granules found for the selected filter.
+                </div>
+              ) : (
+                cmrFeed?.granules.map((g) => (
+                  <div
+                    key={g.id}
+                    className="p-2.5 rounded-lg bg-slate-950/75 border border-slate-800/90 hover:border-slate-700 transition-colors space-y-1"
+                  >
+                    <div className="flex items-center justify-between gap-2 text-[10px] font-mono">
+                      <span className="px-1.5 py-0.2 rounded bg-sky-500/15 text-sky-300 border border-sky-500/25">
+                        {g.dataset}
+                      </span>
+                      <span className="text-slate-400">Acq: {g.timeStart.slice(0, 10)}</span>
+                    </div>
+                    <div className="text-[11px] font-mono text-slate-200 truncate" title={g.title}>
+                      {g.title}
+                    </div>
+                    <div className="flex items-center justify-between text-[9.5px] font-mono text-slate-500">
+                      <span>{g.collectionId}</span>
+                      <span>
+                        {g.cloudCover !== null ? `Cloud ${g.cloudCover}%` : g.granuleSizeMb ? `${g.granuleSizeMb} MB` : "Metadata"}
                       </span>
                     </div>
-                    <p className="text-[10px] text-slate-400 leading-relaxed">{item.description}</p>
                   </div>
-                </div>
-              ))}
+                ))
+              )}
+            </div>
+
+            <div className="pt-2 mt-1 border-t border-slate-800/80 flex items-center justify-between text-[10px] font-mono text-slate-500 shrink-0">
+              <span>
+                {cmrFeed ? `${cmrFeed.totalHits.toLocaleString()} total CMR hits` : "Periodic satellite revisit"}
+              </span>
+              <Link href="/observations" className="text-sky-400 hover:text-sky-300">
+                Inspect Granules →
+              </Link>
             </div>
           </div>
         </div>

@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useSidebar } from "@/context/SidebarContext";
 import {
   GLACIER_CATALOG,
+  GLACIER_REGIONS,
   MONITORED_SITES,
   NASA_DATA_SOURCES,
 } from "@/lib/gmews-data";
@@ -20,13 +21,21 @@ interface SearchResultItem {
   badge?: string;
 }
 
+interface SystemStatusSummary {
+  status: "OPERATIONAL" | "DEGRADED" | "OFFLINE";
+  retrievalStatus: "LIVE" | "CACHED" | "UNAVAILABLE";
+  latestAcquisitionDate: string | null;
+  totalVerifiedGranules: number;
+  authConfigured: boolean;
+}
+
 const STATIC_WORKSPACE_INDEX: SearchResultItem[] = [
-  { id: "ws-ts", category: "Docs & Workspace", title: "Historical Time-Series & 6-Month Comparison", subtitle: "2017–2024 Mass Balance, Jan vs Jul, Facies & NASA CMR", href: "/time-series" },
-  { id: "ws-alerts", category: "Docs & Workspace", title: "Automated Risk Assessment & Expert Verification", subtitle: "Normal / Watch / Warning / Critical Threshold Engine", href: "/alerts" },
-  { id: "ws-obs", category: "Docs & Workspace", title: "NASA Observations & NDSI/NDWI Inspector", subtitle: "Landsat 8/9, ICESat-2, MODIS Spectral Analysis", href: "/observations" },
-  { id: "ws-inv", category: "Docs & Workspace", title: "Investigation Workspace (Before/After Swipe)", subtitle: "Draggable split-view & NDSI/NDWI overlays", href: "/investigate" },
-  { id: "ws-glof", category: "Docs & Workspace", title: "GLOF Hydrodynamic Modeling", subtitle: "Froehlich (2008) & Manning-Strickler Flood Waves", href: "/glof-modeling" },
-  { id: "ws-pipe", category: "Docs & Workspace", title: "Pipeline Jobs", subtitle: "6-month automated satellite ingestion status", href: "/pipeline" },
+  { id: "ws-ts", category: "Docs & Workspace", title: "Historical Time-Series & 6-Month Comparison", subtitle: "2017–2024 Baseline, Unavailable 2025–2026 & Live NASA CMR", href: "/time-series" },
+  { id: "ws-alerts", category: "Docs & Workspace", title: "Automated Risk Assessment & Expert Verification", subtitle: "Normal / Watch / Warning / Critical Provisional Engine", href: "/alerts" },
+  { id: "ws-obs", category: "Docs & Workspace", title: "NASA Observations & Spectral Inspector", subtitle: "Live CMR Granules (HLSL30, ATL06, MODIS) & Public Browse", href: "/observations" },
+  { id: "ws-inv", category: "Docs & Workspace", title: "Investigation Workspace (Before/After Swipe)", subtitle: "Draggable split-view, GeoJSON export & spectral overlays", href: "/investigate" },
+  { id: "ws-glof", category: "Docs & Workspace", title: "GLOF Experimental Scenario Simulator", subtitle: "Froehlich (2008) & Manning-Strickler Dynamic Flood Waves", href: "/glof-modeling" },
+  { id: "ws-pipe", category: "Docs & Workspace", title: "Pipeline & Ingestion Status", subtitle: "Live NASA CMR discovery vs. raw raster processing boundaries", href: "/pipeline" },
   { id: "ws-brief", category: "Docs & Workspace", title: "Executive Risk Briefings", subtitle: "Printable & Markdown decision-support reports", href: "/briefings" },
   { id: "ws-docs", category: "Docs & Workspace", title: "YC Pitch Deck & Technical Documentation", subtitle: "Team Poco • AI Congress Whitepaper (/docs)", href: "/docs" },
 ];
@@ -34,10 +43,23 @@ const STATIC_WORKSPACE_INDEX: SearchResultItem[] = [
 export default function Header() {
   const router = useRouter();
   const { isCollapsed, toggleSidebar } = useSidebar();
-  const [utcTime, setUtcTime] = useState("UTC 11:42:08");
+  const [utcTime, setUtcTime] = useState("UTC --:--:--");
   const [searchQuery, setSearchQuery] = useState("");
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [isRegionOpen, setIsRegionOpen] = useState(false);
+  const [selectedRegionId, setSelectedRegionId] = useState("siachen");
+  const [systemStatus, setSystemStatus] = useState<SystemStatusSummary | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+
+  const selectedRegion = useMemo(
+    () => GLACIER_REGIONS.find((r) => r.id === selectedRegionId) ?? GLACIER_REGIONS[0],
+    [selectedRegionId]
+  );
+
+  const criticalCount = useMemo(
+    () => Object.values(MONITORED_SITES).filter((s) => s.riskTier === "Critical").length,
+    []
+  );
 
   useEffect(() => {
     const updateTime = () => {
@@ -49,15 +71,48 @@ export default function Header() {
     return () => clearInterval(interval);
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/system-status")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data) {
+          setSystemStatus({
+            status: data.status ?? "OFFLINE",
+            retrievalStatus: data.retrievalStatus ?? "UNAVAILABLE",
+            latestAcquisitionDate: data.latestAcquisitionDate ?? null,
+            totalVerifiedGranules: data.totalVerifiedGranules ?? 0,
+            authConfigured: Boolean(data.authConfigured),
+          });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setSystemStatus({
+            status: "OFFLINE",
+            retrievalStatus: "UNAVAILABLE",
+            latestAcquisitionDate: null,
+            totalVerifiedGranules: 0,
+            authConfigured: false,
+          });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Global Cmd+K / Ctrl+K shortcut & Escape close
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setIsSearchOpen(true);
+        setIsRegionOpen(false);
         setTimeout(() => searchInputRef.current?.focus(), 0);
       } else if (e.key === "Escape") {
         setIsSearchOpen(false);
+        setIsRegionOpen(false);
         searchInputRef.current?.blur();
       }
     };
@@ -88,7 +143,7 @@ export default function Header() {
       id: `src-${d.id}`,
       category: "NASA Source",
       title: d.name,
-      subtitle: `${d.agency} • ${d.primaryIndices.join(", ")}`,
+      subtitle: `${d.agency} • ${d.verifiedCollectionIds.join(", ")}`,
       href: "/data-sources",
       badge: d.revisitCadence,
     }));
@@ -116,6 +171,37 @@ export default function Header() {
     router.push(href);
   };
 
+  const handleSelectRegion = (regionId: string) => {
+    setSelectedRegionId(regionId);
+    setIsRegionOpen(false);
+    router.push(`/observations?region=${regionId}`);
+  };
+
+  const cmrDotClass =
+    systemStatus?.status === "OPERATIONAL"
+      ? "bg-emerald-400"
+      : systemStatus?.status === "DEGRADED"
+      ? "bg-amber-400"
+      : systemStatus === null
+      ? "bg-slate-500 animate-pulse"
+      : "bg-rose-400";
+
+  const cmrLabel =
+    systemStatus === null
+      ? "Checking NASA CMR..."
+      : systemStatus.status === "OPERATIONAL"
+      ? `NASA CMR ${systemStatus.retrievalStatus}`
+      : systemStatus.status === "DEGRADED"
+      ? "NASA CMR Degraded"
+      : "NASA CMR Offline";
+
+  const cmrSubLabel =
+    systemStatus?.latestAcquisitionDate
+      ? `Acq ${systemStatus.latestAcquisitionDate}`
+      : systemStatus === null
+      ? "Siachen Probe"
+      : "No Live Feed";
+
   return (
     <header
       className={`fixed top-0 right-0 h-13 bg-slate-950/90 border-b border-slate-800/80 z-40 px-5 flex items-center justify-between gap-4 backdrop-blur-md transition-all duration-300 ease-in-out ${
@@ -132,7 +218,7 @@ export default function Header() {
           <span className="material-symbols-outlined text-[18px]">menu</span>
         </button>
 
-        <div className="flex items-center gap-2.5">
+        <Link href="/" className="flex items-center gap-2.5">
           <div className="w-8 h-8 rounded-lg overflow-hidden flex items-center justify-center bg-sky-950/40 border border-sky-500/30">
             <Image
               src="/images/glacier-logo.png"
@@ -156,17 +242,67 @@ export default function Header() {
               Earth Observation &amp; Cryosphere Analytics
             </span>
           </div>
-        </div>
+        </Link>
 
         <div className="h-5 w-px bg-slate-800 hidden sm:block" />
 
-        {/* Region Selector focused on Siachen */}
-        <button className="hidden sm:flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-900/60 border border-slate-800 hover:border-slate-700 text-xs text-slate-200 transition-all hover:bg-slate-800/40">
-          <span className="material-symbols-outlined text-[15px] text-sky-400">landscape</span>
-          <span className="font-medium text-[11px]">Siachen Basin</span>
-          <span className="text-[10px] font-mono text-emerald-400 font-normal">35.42° N, 77.10° E</span>
-          <span className="material-symbols-outlined text-[14px] text-slate-400">expand_more</span>
-        </button>
+        {/* Interactive Region Selector */}
+        <div className="relative hidden sm:block">
+          <button
+            onClick={() => setIsRegionOpen((prev) => !prev)}
+            aria-expanded={isRegionOpen}
+            className="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-900/60 border border-slate-800 hover:border-slate-700 text-xs text-slate-200 transition-all hover:bg-slate-800/40"
+          >
+            <span className="material-symbols-outlined text-[15px] text-sky-400">landscape</span>
+            <span className="font-medium text-[11px]">{selectedRegion.name.split(" &")[0]}</span>
+            <span className="text-[10px] font-mono text-emerald-400 font-normal">
+              {selectedRegion.coords}
+            </span>
+            <span className="material-symbols-outlined text-[14px] text-slate-400">expand_more</span>
+          </button>
+
+          {isRegionOpen && (
+            <>
+              <div className="fixed inset-0 z-40" onClick={() => setIsRegionOpen(false)} />
+              <div className="absolute left-0 top-10 w-80 z-50 rounded-xl bg-slate-950/95 border border-slate-700/80 shadow-2xl backdrop-blur-xl overflow-hidden">
+                <div className="px-3 py-2 border-b border-slate-800 flex items-center justify-between text-[10px] font-mono text-slate-400">
+                  <span>SELECT MONITORED REGION</span>
+                  <span>NASA CMR BBOX</span>
+                </div>
+                <div className="divide-y divide-slate-800/60">
+                  {GLACIER_REGIONS.map((region) => (
+                    <button
+                      key={region.id}
+                      onClick={() => handleSelectRegion(region.id)}
+                      className={`w-full px-3.5 py-2.5 text-left hover:bg-slate-800/70 transition-colors flex items-center justify-between gap-2 ${
+                        region.id === selectedRegion.id ? "bg-sky-500/10" : ""
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs font-medium text-white truncate">
+                            {region.name}
+                          </span>
+                          {region.isPrimaryFocus && (
+                            <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">
+                              PRIMARY
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[10px] font-mono text-slate-400 mt-0.5">
+                          {region.coords} • {region.region}
+                        </p>
+                      </div>
+                      <span className="text-[10px] font-mono text-slate-300 shrink-0 px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700">
+                        {region.riskTier}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+        </div>
       </div>
 
       {/* Global Search Bar (Cmd+K Interactive Palette) */}
@@ -249,13 +385,17 @@ export default function Header() {
 
       {/* Right Controls & Status Indicators */}
       <div className="flex items-center gap-3 shrink-0">
-        {/* Sync Status Pill */}
-        <div className="hidden xl:flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-900/80 border border-slate-800 text-xs">
-          <span className="w-2 h-2 rounded-full bg-emerald-400" />
-          <span className="text-slate-300 font-medium text-[11px]">NASA Harmony</span>
+        {/* Live NASA CMR Sync Status Pill */}
+        <Link
+          href="/pipeline"
+          title="Inspect live NASA CMR health and data provenance"
+          className="hidden xl:flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-900/80 border border-slate-800 hover:border-slate-700 text-xs transition-colors"
+        >
+          <span className={`w-2 h-2 rounded-full ${cmrDotClass}`} />
+          <span className="text-slate-300 font-medium text-[11px]">{cmrLabel}</span>
           <span className="text-slate-500">•</span>
-          <span className="text-slate-400 text-[10px]">Synced 2m ago</span>
-        </div>
+          <span className="text-slate-400 text-[10px] font-mono">{cmrSubLabel}</span>
+        </Link>
 
         {/* Environmental Advisory Pill */}
         <Link
@@ -263,7 +403,7 @@ export default function Header() {
           className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-300 text-xs font-medium transition-colors"
         >
           <span className="material-symbols-outlined text-[15px] text-rose-400">crisis_alert</span>
-          <span className="text-[11px]">1 Critical Alert</span>
+          <span className="text-[11px]">{criticalCount} Critical Tier</span>
         </Link>
 
         {/* UTC Clock */}
@@ -273,16 +413,20 @@ export default function Header() {
 
         <div className="h-5 w-px bg-slate-800 hidden sm:block" />
 
-        {/* Operator Profile */}
-        <div className="flex items-center gap-2 pl-1 cursor-pointer">
+        {/* Team Poco Identity */}
+        <Link
+          href="/docs#team"
+          className="flex items-center gap-2 pl-1 hover:opacity-90 transition-opacity"
+          title="Team Poco • AI Congress Documentation"
+        >
           <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-sky-600 to-indigo-600 flex items-center justify-center text-white text-[11px] font-semibold shadow-sm">
-            SC
+            TP
           </div>
           <div className="hidden lg:flex flex-col text-left">
-            <span className="text-xs font-medium text-slate-200 leading-tight">Dr. S. Chen</span>
-            <span className="text-[10px] text-slate-400 leading-tight">Cryo Analyst</span>
+            <span className="text-xs font-medium text-slate-200 leading-tight">Team Poco</span>
+            <span className="text-[10px] text-slate-400 leading-tight">AI Congress</span>
           </div>
-        </div>
+        </Link>
       </div>
     </header>
   );

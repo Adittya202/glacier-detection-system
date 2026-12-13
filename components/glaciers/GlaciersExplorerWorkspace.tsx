@@ -19,13 +19,13 @@ export default function GlaciersExplorerWorkspace() {
   const [activeGlacier, setActiveGlacier] = useState<GlacierCatalogItem | null>(GLACIER_CATALOG[0]);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  // Filtered and Sorted Records
   const filteredGlaciers = useMemo(() => {
     return GLACIER_CATALOG.filter((g) => {
+      const q = searchQuery.toLowerCase();
       const matchesSearch =
-        g.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        g.code.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        g.sector.toLowerCase().includes(searchQuery.toLowerCase());
+        g.name.toLowerCase().includes(q) ||
+        g.code.toLowerCase().includes(q) ||
+        g.sector.toLowerCase().includes(q);
       const matchesSector = selectedSector === "All" || g.sector === selectedSector;
       const matchesRisk = selectedRisk === "All" || g.riskTier === selectedRisk;
       return matchesSearch && matchesSector && matchesRisk;
@@ -55,12 +55,18 @@ export default function GlaciersExplorerWorkspace() {
     setDrawerOpen(true);
   };
 
+  const resetFilters = () => {
+    setSearchQuery("");
+    setSelectedSector("All");
+    setSelectedRisk("All");
+  };
+
   return (
     <div className="flex-1 flex flex-col h-[calc(100vh-52px)] overflow-hidden bg-[#080c14] text-slate-200 select-none">
       {/* Top Header & Search Bar */}
       <section className="shrink-0 p-4 border-b border-slate-800/80 bg-slate-950/60 backdrop-blur-md flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3.5">
         <div className="flex flex-col">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="material-symbols-outlined text-[18px] text-sky-400">terrain</span>
             <h1 className="font-heading font-bold text-base text-white tracking-tight">
               Glaciers &amp; Subglacial Basins Catalog
@@ -68,13 +74,15 @@ export default function GlaciersExplorerWorkspace() {
             <span className="px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700/60 text-[10px] font-mono text-slate-300">
               {filteredGlaciers.length} of {GLACIER_CATALOG.length} Assets
             </span>
+            <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-[10px] font-mono text-amber-300">
+              Baseline Attributes: SYNTHETIC • NASA CMR BBox Live
+            </span>
           </div>
           <p className="text-xs text-slate-400 mt-0.5">
-            Eastern Karakoram Earth Observation database • Siachen, Saltoro, and Shyok catchments.
+            Eastern Karakoram primary focus (Siachen) + 4 Himalayan reference glaciers with live NASA CMR bounding boxes.
           </p>
         </div>
 
-        {/* Action Controls & Search Input */}
         <div className="flex items-center gap-3 w-full lg:w-auto">
           <div className="relative flex-1 lg:w-72">
             <span className="material-symbols-outlined absolute left-2.5 top-2 text-[16px] text-slate-400">
@@ -89,7 +97,6 @@ export default function GlaciersExplorerWorkspace() {
             />
           </div>
 
-          {/* View Mode Toggle */}
           <div className="flex items-center p-0.5 rounded-lg bg-slate-900 border border-slate-800">
             <button
               onClick={() => setViewMode("grid")}
@@ -115,7 +122,6 @@ export default function GlaciersExplorerWorkspace() {
 
       {/* Filter Ribbon Strip */}
       <section className="shrink-0 px-4 py-2.5 border-b border-slate-800/60 bg-[#090e18] flex flex-wrap items-center justify-between gap-3 text-xs">
-        {/* Sector Filter Chips */}
         <div className="flex items-center gap-1.5 overflow-x-auto py-0.5">
           <span className="text-[11px] text-slate-500 uppercase font-mono mr-1">Sector:</span>
           {[
@@ -126,24 +132,21 @@ export default function GlaciersExplorerWorkspace() {
             "Nubra Basin",
             "Shyok Confluence",
             "Himalayan Reference",
-          ].map(
-            (sector) => (
-              <button
-                key={sector}
-                onClick={() => setSelectedSector(sector)}
-                className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-all whitespace-nowrap ${
-                  selectedSector === sector
-                    ? "bg-sky-500 text-white shadow-sm"
-                    : "bg-slate-900/80 text-slate-400 hover:text-white hover:bg-slate-800"
-                }`}
-              >
-                {sector}
-              </button>
-            )
-          )}
+          ].map((sector) => (
+            <button
+              key={sector}
+              onClick={() => setSelectedSector(sector)}
+              className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-all whitespace-nowrap ${
+                selectedSector === sector
+                  ? "bg-sky-500 text-white shadow-sm"
+                  : "bg-slate-900/80 text-slate-400 hover:text-white hover:bg-slate-800"
+              }`}
+            >
+              {sector}
+            </button>
+          ))}
         </div>
 
-        {/* Risk Filter Chips (Unified 4-Tier: Normal / Watch / Warning / Critical) */}
         <div className="flex items-center gap-1.5">
           <span className="text-[11px] text-slate-500 uppercase font-mono mr-1">Risk:</span>
           {(["All", "Critical", "Warning", "Watch", "Normal"] as const).map((risk) => (
@@ -166,10 +169,20 @@ export default function GlaciersExplorerWorkspace() {
 
       {/* Main Catalog Workspace with Detail Drawer */}
       <div className="flex-1 flex overflow-hidden relative">
-        {/* Left Side: Cards or Table */}
         <div className="flex-1 overflow-y-auto p-4 lg:p-5">
-          {viewMode === "grid" ? (
-            /* GRID VIEW */
+          {filteredGlaciers.length === 0 ? (
+            <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-10 text-center space-y-3">
+              <p className="text-sm font-mono text-slate-300">
+                No glacier assets match your current search or filter criteria.
+              </p>
+              <button
+                onClick={resetFilters}
+                className="px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs font-mono"
+              >
+                Reset All Filters
+              </button>
+            </div>
+          ) : viewMode === "grid" ? (
             <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
               {filteredGlaciers.map((g) => {
                 const isSelected = activeGlacier?.id === g.id;
@@ -183,7 +196,6 @@ export default function GlaciersExplorerWorkspace() {
                         : "border-slate-800 hover:border-slate-700"
                     }`}
                   >
-                    {/* Top Header */}
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex flex-col">
                         <span className="font-heading font-semibold text-sm text-white leading-tight">
@@ -202,7 +214,6 @@ export default function GlaciersExplorerWorkspace() {
                       </span>
                     </div>
 
-                    {/* Stats Matrix Grid */}
                     <div className="grid grid-cols-3 gap-2 p-2.5 rounded-lg bg-slate-950/60 border border-slate-800/80 text-[11px] font-mono">
                       <div className="flex flex-col">
                         <span className="text-[9px] text-slate-500 uppercase font-sans">Area</span>
@@ -213,8 +224,8 @@ export default function GlaciersExplorerWorkspace() {
                         <span className="text-white font-semibold">{g.volumeKm3} km³</span>
                       </div>
                       <div className="flex flex-col">
-                        <span className="text-[9px] text-slate-500 uppercase font-sans">Velocity</span>
-                        <span className="text-sky-400 font-semibold">{g.velocityCmDay} cm/d</span>
+                        <span className="text-[9px] text-slate-500 uppercase font-sans">Elevation</span>
+                        <span className="text-sky-400 font-semibold">{g.elevationM} m</span>
                       </div>
                     </div>
 
@@ -223,8 +234,8 @@ export default function GlaciersExplorerWorkspace() {
                     </p>
 
                     <div className="flex items-center justify-between pt-2 border-t border-slate-800/70 text-[10px] text-slate-400 font-mono">
-                      <span>{g.lastObservation}</span>
-                      <span className="text-sky-400 flex items-center gap-0.5 font-sans font-medium">
+                      <span className="truncate">{g.datasets.join(" • ")}</span>
+                      <span className="text-sky-400 flex items-center gap-0.5 font-sans font-medium shrink-0">
                         <span>Inspect Asset</span>
                         <span className="material-symbols-outlined text-[13px]">arrow_forward</span>
                       </span>
@@ -234,48 +245,27 @@ export default function GlaciersExplorerWorkspace() {
               })}
             </div>
           ) : (
-            /* TABLE VIEW */
-            <div className="rounded-xl border border-slate-800 overflow-hidden bg-slate-900/60 shadow-lg">
+            <div className="rounded-xl border border-slate-800 overflow-x-auto bg-slate-900/60 shadow-lg">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-950/80 border-b border-slate-800 text-[10px] uppercase font-mono text-slate-400">
                   <tr>
-                    <th
-                      onClick={() => handleSort("name")}
-                      className="p-3 cursor-pointer hover:text-white"
-                    >
+                    <th onClick={() => handleSort("name")} className="p-3 cursor-pointer hover:text-white">
                       Glacier Asset {sortBy === "name" && (sortOrder === "desc" ? "↓" : "↑")}
                     </th>
-                    <th
-                      onClick={() => handleSort("sector")}
-                      className="p-3 cursor-pointer hover:text-white"
-                    >
+                    <th onClick={() => handleSort("sector")} className="p-3 cursor-pointer hover:text-white">
                       Sector
                     </th>
-                    <th
-                      onClick={() => handleSort("areaKm2")}
-                      className="p-3 cursor-pointer hover:text-white font-mono"
-                    >
+                    <th onClick={() => handleSort("areaKm2")} className="p-3 cursor-pointer hover:text-white font-mono">
                       Area {sortBy === "areaKm2" && (sortOrder === "desc" ? "↓" : "↑")}
                     </th>
-                    <th
-                      onClick={() => handleSort("volumeKm3")}
-                      className="p-3 cursor-pointer hover:text-white font-mono"
-                    >
-                      Ice Volume {sortBy === "volumeKm3" && (sortOrder === "desc" ? "↓" : "↑")}
+                    <th onClick={() => handleSort("volumeKm3")} className="p-3 cursor-pointer hover:text-white font-mono">
+                      Volume {sortBy === "volumeKm3" && (sortOrder === "desc" ? "↓" : "↑")}
                     </th>
-                    <th
-                      onClick={() => handleSort("velocityCmDay")}
-                      className="p-3 cursor-pointer hover:text-white font-mono"
-                    >
-                      Velocity {sortBy === "velocityCmDay" && (sortOrder === "desc" ? "↓" : "↑")}
+                    <th onClick={() => handleSort("elevationM")} className="p-3 cursor-pointer hover:text-white font-mono">
+                      Mean Elev {sortBy === "elevationM" && (sortOrder === "desc" ? "↓" : "↑")}
                     </th>
-                    <th
-                      onClick={() => handleSort("elevationM")}
-                      className="p-3 cursor-pointer hover:text-white font-mono"
-                    >
-                      Mean Elev
-                    </th>
-                    <th className="p-3">Risk Assessment</th>
+                    <th className="p-3">Provisional Tier</th>
+                    <th className="p-3">Provenance</th>
                     <th className="p-3 text-right">Actions</th>
                   </tr>
                 </thead>
@@ -295,7 +285,6 @@ export default function GlaciersExplorerWorkspace() {
                       <td className="p-3 text-slate-300">{g.sector}</td>
                       <td className="p-3 font-mono text-slate-200">{g.areaKm2} km²</td>
                       <td className="p-3 font-mono text-slate-200">{g.volumeKm3} km³</td>
-                      <td className="p-3 font-mono text-sky-400 font-semibold">{g.velocityCmDay} cm/d</td>
                       <td className="p-3 font-mono text-slate-300">{g.elevationM} m</td>
                       <td className="p-3">
                         <span
@@ -306,10 +295,9 @@ export default function GlaciersExplorerWorkspace() {
                           {g.riskTier}
                         </span>
                       </td>
+                      <td className="p-3 font-mono text-[10px] text-amber-300">{g.dataType}</td>
                       <td className="p-3 text-right">
-                        <button className="text-sky-400 hover:text-sky-300 font-medium text-xs">
-                          Inspect
-                        </button>
+                        <span className="text-sky-400 font-medium text-xs">Inspect</span>
                       </td>
                     </tr>
                   ))}
@@ -325,7 +313,7 @@ export default function GlaciersExplorerWorkspace() {
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <div className="flex flex-col">
                 <span className="font-mono text-[10px] text-sky-400 font-medium">
-                  {activeGlacier.code}
+                  {activeGlacier.code} • {activeGlacier.dataType}
                 </span>
                 <span className="font-heading font-bold text-base text-white">
                   {activeGlacier.name}
@@ -339,26 +327,31 @@ export default function GlaciersExplorerWorkspace() {
               </button>
             </div>
 
-            {/* Satellite Map Orthomosaic Thumbnail */}
-            <div className="h-44 w-full rounded-xl overflow-hidden relative border border-slate-800 shadow-inner group">
-              <div
-                className="absolute inset-0 bg-cover bg-center"
-                style={{ backgroundImage: `url('/images/glof-valley-sat.jpg')` }}
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/30 to-transparent" />
-              <div className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded bg-slate-950/80 backdrop-blur-md text-[10px] font-mono text-slate-300 border border-slate-700/60">
-                Sentinel-1 InSAR Coherence
+            {/* NASA Bounding Box & Coverage Card (Replaces fake Sentinel-1 Coherence) */}
+            <div className="p-3.5 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
+              <div className="flex items-center justify-between text-[10px] font-mono">
+                <span className="text-sky-300 uppercase font-semibold">NASA CMR Spatial Window</span>
+                <span className="text-slate-400">{activeGlacier.elevationM} m ASL</span>
               </div>
-              <div className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between text-xs font-mono text-slate-300">
-                <span>{activeGlacier.elevationM}m ASL</span>
-                <span className="text-emerald-400">γ 0.89 Optimal</span>
+              <div className="p-2 rounded bg-slate-950 border border-slate-800 text-[11px] font-mono text-emerald-300">
+                BBOX: {activeGlacier.bbox}
+              </div>
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {activeGlacier.datasets.map((ds) => (
+                  <span
+                    key={ds}
+                    className="px-2 py-0.5 rounded bg-sky-500/10 border border-sky-500/25 text-[10px] font-mono text-sky-300"
+                  >
+                    {ds}
+                  </span>
+                ))}
               </div>
             </div>
 
             {/* Scientific Diagnostics Matrix */}
             <div className="space-y-3 text-xs">
               <div className="flex items-center justify-between p-2.5 rounded-lg bg-slate-900 border border-slate-800">
-                <span className="text-slate-400">Moraine Dam Integrity:</span>
+                <span className="text-slate-400">Baseline Stability Index:</span>
                 <div className="flex items-center gap-2">
                   <div className="w-20 bg-slate-800 h-1.5 rounded-full overflow-hidden">
                     <div
@@ -380,7 +373,7 @@ export default function GlaciersExplorerWorkspace() {
 
               <div className="grid grid-cols-2 gap-2 font-mono">
                 <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800 flex flex-col">
-                  <span className="text-[10px] text-slate-500 font-sans">Dynamic Trend</span>
+                  <span className="text-[10px] text-slate-500 font-sans">Baseline Trend</span>
                   <span className="text-sm font-semibold text-white mt-0.5">{activeGlacier.trend}</span>
                 </div>
                 <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800 flex flex-col">
@@ -393,7 +386,7 @@ export default function GlaciersExplorerWorkspace() {
 
               <div className="p-3 rounded-lg bg-slate-900 border border-slate-800 flex flex-col gap-1.5">
                 <span className="text-[10px] text-slate-400 uppercase font-sans font-medium">
-                  Scientific Assessment
+                  Provenance &amp; Notes
                 </span>
                 <p className="text-xs text-slate-300 leading-relaxed">
                   {activeGlacier.description}
@@ -404,17 +397,23 @@ export default function GlaciersExplorerWorkspace() {
             {/* Cross-Platform Deep Links */}
             <div className="mt-auto flex flex-col gap-2 pt-3 border-t border-slate-800">
               <Link
-                href="/investigate"
-                className="w-full py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-white text-xs font-medium text-center shadow-sm transition-all flex items-center justify-center gap-1.5"
+                href={`/observations?bbox=${encodeURIComponent(activeGlacier.bbox)}&name=${encodeURIComponent(activeGlacier.name)}`}
+                className="w-full py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-semibold text-center shadow-sm transition-all flex items-center justify-center gap-1.5"
               >
-                <span>Launch in Investigation Workspace</span>
-                <span className="material-symbols-outlined text-[15px]">open_in_new</span>
+                <span>Query Live NASA CMR Granules</span>
+                <span className="material-symbols-outlined text-[15px]">satellite_alt</span>
+              </Link>
+              <Link
+                href="/investigate"
+                className="w-full py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 text-xs font-medium text-center border border-slate-800 transition-all"
+              >
+                Open Investigation Workspace
               </Link>
               <Link
                 href="/glof-modeling"
                 className="w-full py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 text-xs font-medium text-center border border-slate-800 transition-all"
               >
-                Simulate Hydrographic Outburst
+                Experimental GLOF Simulator
               </Link>
             </div>
           </aside>

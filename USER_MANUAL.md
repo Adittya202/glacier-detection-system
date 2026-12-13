@@ -41,11 +41,11 @@ Every screen in GMEWS shares the persistent Mission Control shell:
 
 1. **Collapsible Left Sidebar**
    - Click the menu icon at the top of the left drawer to collapse (`64px` icon-only mode with hover tooltips) or expand (`256px` full labels + status badges).
-   - Displays a real-time **System Health** meter (`99.8% Online` across NASA Earthdata, ICESat-2, and Landsat 9) and quick links to **NASA Sources & APIs** (`/data-sources`) and **System Documentation & Pitch** (`/docs`).
+   - Displays live **NASA CMR API** status from `/api/system-status` (real Siachen granule counts + latest acquisition date) and quick links to **NASA Sources & Auth** (`/data-sources`) and **System Documentation & Pitch** (`/docs`).
 2. **Top Tactical Header**
-   - **Sector Pill:** Displays the active primary basin (`Siachen Basin • 35.42° N, 77.10° E`).
-   - **Global Command Search (`⌘K` / `Ctrl+K`):** Press `Ctrl+K` (Windows/Linux) or `⌘K` (macOS) from any page—or click the top search bar—to search in real time across **all 13 cataloged glaciers**, **active alerts**, **NASA satellite datasets**, and **platform workspaces**. Press `Esc` to close, or click any result to jump straight to that module.
-   - **Sync & Alert Pills:** Shows NASA Harmony sync status, a clickable **`1 Critical Alert`** badge (jumps directly to `/alerts`), and a live ticking **UTC Clock**.
+   - **Interactive Region Selector:** Switch between Siachen Basin (`35.42° N, 77.10° E`) and the 4 verified Himalayan reference glaciers (`Imja`, `Trakarding`, `Gangotri`, `Baltoro`) to inspect their live NASA CMR granules.
+   - **Global Command Search (`⌘K` / `Ctrl+K`):** Search in real time across **all 13 cataloged glaciers**, **provisional alerts**, **verified NASA datasets**, and **platform workspaces**.
+   - **Live CMR & Alert Pills:** Shows real NASA CMR probe status (`LIVE`/`CACHED`/`OFFLINE`), a clickable **`Critical Tier`** badge (jumps to `/alerts`), and a ticking **UTC Clock**.
 
 ---
 
@@ -63,12 +63,12 @@ The primary situational-awareness screen for operators.
 
 ### 3.2 Surveillance Hub (`/dashboard`)
 Executive analytics and KPI command view alongside the basin map.
-- **4 Interactive Top KPI Cards:**
-  1. *Glaciers Under Surveillance* (`13 Sites`) — click to toggle map flow vectors.
-  2. *Subglacial & Melt Basins* (`42 Basins`, `+18.4% Vol`) — click to toggle basin polygon masks.
-  3. *Cryosphere Threat Index* (`CRITICAL • TIER 4`) — click to focus on Teram Shehr.
-  4. *Pipeline Throughput* (`14.8 GB/h`) — click to trigger an immediate ingest sync pulse.
-- **Synchronized Geospatial Map, Epoch Playback, Unified 4-Tier Alert Cards, and Telemetry Feed.**
+- **4 Honest Top KPI Cards (Backed by `/api/system-status` and `lib/gmews-data.ts`):**
+  1. *Cataloged Glacier Assets* (`13 Sites`, Siachen + 4 Reference Basins) — click to toggle schematic flow vectors.
+  2. *NASA CMR Granules (Siachen)* — live verified 2024–2026 count across `HLSL30`, `ATL06`, and `MOD10A1` with `LIVE`/`CACHED` status badge.
+  3. *Highest Provisional Tier* (`CRITICAL • PROVISIONAL`) — click to focus on Teram Shehr.
+  4. *Latest Satellite Acquisition* — authentic latest pass date from NASA CMR (click to re-probe `/api/system-status`).
+- **Synchronized Geospatial Map, Dynamic Provisional Alert Cards, and Live NASA CMR Granule Feed.**
 
 ---
 
@@ -86,15 +86,12 @@ Deep-dive geospatial inspection and before/after change-detection workbench.
 
 ---
 
-### 3.4 GLOF Hydrodynamic Modeling (`/glof-modeling`)
-Physics-based dam-break flood simulation and downstream settlement arrival forecasting.
-- **Empirical Physics Core:**
-  - **Froehlich (2008) Breach Peak Discharge:** Computes catastrophic peak outflow ($Q_{\text{peak}}$) from reservoir storage volume and water head.
-  - **Manning-Strickler Wave Translation:** Computes flood wave velocity, attenuation, peak water depth, and arrival time down the Nubra River channel.
-- **Scenario Presets & Real-Time Sliders:**
-  - Switch between **Baseline Drainage**, **Hanging Serac (Current)**, and **Catastrophic Overtopping**, or adjust **Breach Width (`m`)**, **Impulse Wave Height (`m`)**, and **Reservoir Storage (`M m³`)** sliders.
-- **Interactive Flood Hydrograph & Valley Propagation Map:** Updates discharge curves ($Q$ in $\text{m}^3/\text{s}$ over time) and animated flood-wave propagation live as sliders move.
-- **Downstream Settlement Impact Matrix:** Displays calculated wave arrival time (`T+42 min` at Warshi Outpost, `T+88 min` at Panamik, `T+145 min` at Tegar Bridge, `T+210 min` at Nubra Confluence), peak flood depth (`m`), flow velocity (`m/s`), and designated high-ground safe altitudes.
+### 3.4 GLOF Experimental Scenario Simulator (`/glof-modeling`)
+1D empirical dam-break sensitivity simulator (explicitly labeled **Experimental Scenario Simulator — Not Validated for Civil Evacuation Timing**).
+- **Empirical Physics Core (`lib/scientific-models.ts`):**
+  - **Froehlich (2008) Breach Peak Discharge & Formation Time:** Dynamically computes peak outflow ($Q_p$), breach formation time ($t_f$), and a 270-minute volume-conserving hydrograph $Q(t)$ from Breach Width, Water Head ($h_w$), Impulse Wave, and Impounded Volume ($V_w$).
+  - **Manning-Strickler 1D Channel Routing:** Dynamically recalculates flood velocity ($V$), peak water depth, attenuated discharge, and wave arrival times across all 5 Nubra–Shyok nodes whenever any slider (including Manning roughness $n$) moves.
+- **Scenario Presets, Dynamic SVG Hydrograph & JSON Export:** Export full scenario inputs, outputs, and documented simplifications as JSON.
 
 ---
 
