@@ -139,10 +139,18 @@ Publicly accessible YC-style pitch deck, **Team Poco (AI Congress)** showcase, t
 | `/api/nasa-derived` | `GET` | Serves audited `data/nasa-derived-siachen.json` (`HLSL30` GeoTIFF + `ATL06` HDF5 outputs). | `DERIVED` / `NASA_OBSERVED` with SHA-256 manifests & `Fmask` cross-check. |
 | `/api/system-status` | `GET` | Live NASA CMR health probe, verified Siachen granule counts, latest acquisition date, and `authConfigured` boolean. | Never exposes `NASA_EARTHDATA_TOKEN`. |
 | `/api/nasa-protected` | `GET` | Server-side authenticated Earthdata Cloud file verification (`mode=status\|verify\|probe`, `dataset=hlsl30\|atl06\|both`). | Uses `NASA_EARTHDATA_TOKEN` server-side only; strips `Authorization` before CloudFront/S3 redirects; blocks non-NASA URLs (SSRF guard). |
+| `/api/auth/login` | `POST` | Validates `ADMIN_ID` and `ADMIN_PASSWORD` in constant time and issues signed `HttpOnly` HMAC-SHA256 cookie (`gmews_admin_session`). | Server-side env vars only (`HTTP 503` if unconfigured, `401` if invalid). |
+| `/api/auth/logout` | `POST` | Clears `gmews_admin_session` cookie and returns `{ ok: true }`. | Locks operational workspaces back to `/` login screen. |
+| `/api/auth/session` | `GET` | Reports `{ authenticated, configured, adminId }` for the active request cookie. | Never exposes `ADMIN_PASSWORD` or signing keys. |
 
 ---
 
 ## 5. Authentication, Local Verification & Scientific Limitations
+
+### Admin Login Gate Setup (`/` & App Workspaces)
+- **First Page (`/`):** Displays the Admin Login screen (`components/auth/AdminLoginPage.tsx`) until signed in; once authenticated, `/` renders Overview / Mission Control.
+- **Route Protection (`proxy.ts`):** Protects `/dashboard`, `/investigate`, `/glof-modeling`, `/glaciers`, `/observations`, `/alerts`, `/time-series`, `/pipeline`, `/data-sources`, and `/briefings` by redirecting unauthenticated visitors to `/?next=<route>`. **`/docs` remains publicly accessible without login for competition judges.**
+- **Configuration (Server-Side Only):** Set **`ADMIN_ID`** and **`ADMIN_PASSWORD`** (and optionally `SESSION_SECRET`) in `.env.local` locally and in **Vercel Project Settings → Environment Variables** (Production, Sensitive) before redeploying. Never prefix with `NEXT_PUBLIC_` or commit credentials to Git.
 
 ### NASA Earthdata Authentication Setup
 - Public NASA CMR metadata searches work **without** credentials.

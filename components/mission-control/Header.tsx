@@ -50,7 +50,41 @@ export default function Header() {
   const [isRegionOpen, setIsRegionOpen] = useState(false);
   const [selectedRegionId, setSelectedRegionId] = useState("siachen");
   const [systemStatus, setSystemStatus] = useState<SystemStatusSummary | null>(null);
+  const [sessionAdminId, setSessionAdminId] = useState<string | null>(null);
+  const [signingOut, setSigningOut] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const checkSession = () => {
+      fetch("/api/auth/session")
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!cancelled) {
+            setSessionAdminId(data?.authenticated && data?.adminId ? data.adminId : null);
+          }
+        })
+        .catch(() => {});
+    };
+    checkSession();
+    window.addEventListener("gmews-auth-changed", checkSession);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("gmews-auth-changed", checkSession);
+    };
+  }, []);
+
+  const handleLogout = async () => {
+    setSigningOut(true);
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+      setSessionAdminId(null);
+    } finally {
+      router.push("/");
+      router.refresh();
+      setSigningOut(false);
+    }
+  };
 
   const selectedRegion = useMemo(
     () => GLACIER_REGIONS.find((r) => r.id === selectedRegionId) ?? GLACIER_REGIONS[0],
@@ -423,7 +457,7 @@ export default function Header() {
 
         <div className="h-5 w-px bg-slate-800 hidden sm:block" />
 
-        {/* Team Poco Identity */}
+        {/* Team Poco Identity & Session Control */}
         <Link
           href="/docs#team"
           className="flex items-center gap-2 pl-1 hover:opacity-90 transition-opacity"
@@ -437,6 +471,19 @@ export default function Header() {
             <span className="text-[10px] text-slate-400 leading-tight">AI Congress</span>
           </div>
         </Link>
+
+        {sessionAdminId && (
+          <button
+            type="button"
+            onClick={handleLogout}
+            disabled={signingOut}
+            title={`Signed in as ${sessionAdminId} — Sign Out`}
+            className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900/80 hover:bg-slate-800 border border-slate-700 text-[11px] font-mono text-slate-300 hover:text-white transition-colors cursor-pointer disabled:opacity-50"
+          >
+            <span className="material-symbols-outlined text-[15px] text-slate-400">logout</span>
+            <span className="hidden xl:inline">{signingOut ? "Signing out..." : "Sign Out"}</span>
+          </button>
+        )}
       </div>
     </header>
   );
