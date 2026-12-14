@@ -59,7 +59,8 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const redirectTo = sanitizeRedirectPath(body.next);
+  const sanitizedNext = sanitizeRedirectPath(body.next);
+  const redirectTo = sanitizedNext === "/" ? "/dashboard" : sanitizedNext;
   const res = NextResponse.json({
     ok: true,
     adminId: canonicalId,

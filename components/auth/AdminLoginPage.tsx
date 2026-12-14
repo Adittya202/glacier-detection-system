@@ -200,7 +200,7 @@ export default function AdminLoginPage({
             className="w-full h-10 rounded-lg bg-sky-500 hover:bg-sky-400 disabled:opacity-50 disabled:cursor-not-allowed text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 transition-colors shadow-lg cursor-pointer"
           >
             <span className="material-symbols-outlined text-[18px]">login</span>
-            <span>{submitting ? "Signing In..." : "Sign In to Mission Control"}</span>
+            <span>{submitting ? "Logging In..." : "Login"}</span>
           </button>
         </form>
 

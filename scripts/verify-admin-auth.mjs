@@ -28,7 +28,7 @@ async function run() {
     const res = await fetch(`${BASE_URL}/`, { redirect: "manual" });
     assert.equal(res.status, 200);
     const html = await res.text();
-    assert.ok(html.includes("Sign In to Mission Control"), "Expected login button on /");
+    assert.ok(html.includes(">Login<"), "Expected Login button on /");
     assert.ok(html.includes("Public Competition Docs"), "Expected /docs link on login page");
   });
 
@@ -37,8 +37,20 @@ async function run() {
     assert.equal(res.status, 200);
   });
 
-  await test("Protected workspace routes (/dashboard, /alerts, /time-series) redirect 307 to /?next=... when logged out", async () => {
-    for (const p of ["/dashboard", "/alerts", "/time-series"]) {
+  await test("All 10 protected workspace routes redirect 307 to /?next=... when logged out", async () => {
+    const protectedRoutes = [
+      "/dashboard",
+      "/investigate",
+      "/glof-modeling",
+      "/glaciers",
+      "/observations",
+      "/alerts",
+      "/time-series",
+      "/pipeline",
+      "/data-sources",
+      "/briefings",
+    ];
+    for (const p of protectedRoutes) {
       const res = await fetch(`${BASE_URL}${p}`, { redirect: "manual" });
       assert.equal(res.status, 307, `Expected 307 on ${p}, got ${res.status}`);
       const loc = res.headers.get("location") || "";
@@ -66,11 +78,11 @@ async function run() {
   });
 
   let sessionCookie = "";
-  await test("POST /api/auth/login succeeds with valid credentials and sets HttpOnly cookie", async () => {
+  await test("POST /api/auth/login defaults redirectTo /dashboard and sets HttpOnly cookie", async () => {
     const res = await fetch(`${BASE_URL}/api/auth/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ adminId: ADMIN_ID, password: ADMIN_PASSWORD, next: "/dashboard" }),
+      body: JSON.stringify({ adminId: ADMIN_ID, password: ADMIN_PASSWORD }),
     });
     assert.equal(res.status, 200);
     const data = await res.json();
@@ -89,7 +101,7 @@ async function run() {
     });
     assert.equal(homeRes.status, 200);
     const homeHtml = await homeRes.text();
-    assert.ok(!homeHtml.includes("Sign In to Mission Control"), "Authenticated / should render Mission Control, not login");
+    assert.ok(!homeHtml.includes("Enter Admin ID"), "Authenticated / should render Mission Control, not login");
 
     const dashRes = await fetch(`${BASE_URL}/dashboard`, {
       headers: { Cookie: sessionCookie },
