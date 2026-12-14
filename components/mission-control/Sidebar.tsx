@@ -20,6 +20,7 @@ interface SidebarSystemStatus {
   retrievalStatus: "LIVE" | "CACHED" | "UNAVAILABLE";
   totalVerifiedGranules: number;
   latestAcquisitionDate: string | null;
+  checkedAt: string | null;
   authConfigured: boolean;
 }
 
@@ -35,32 +36,39 @@ export default function Sidebar() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/system-status")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!cancelled && data) {
-          setStatus({
-            status: data.status ?? "OFFLINE",
-            retrievalStatus: data.retrievalStatus ?? "UNAVAILABLE",
-            totalVerifiedGranules: data.totalVerifiedGranules ?? 0,
-            latestAcquisitionDate: data.latestAcquisitionDate ?? null,
-            authConfigured: Boolean(data.authConfigured),
-          });
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setStatus({
-            status: "OFFLINE",
-            retrievalStatus: "UNAVAILABLE",
-            totalVerifiedGranules: 0,
-            latestAcquisitionDate: null,
-            authConfigured: false,
-          });
-        }
-      });
+    const probe = () => {
+      fetch("/api/system-status")
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!cancelled && data) {
+            setStatus({
+              status: data.status ?? "OFFLINE",
+              retrievalStatus: data.retrievalStatus ?? "UNAVAILABLE",
+              totalVerifiedGranules: data.totalVerifiedGranules ?? 0,
+              latestAcquisitionDate: data.latestAcquisitionDate ?? null,
+              checkedAt: data.checkedAt ?? null,
+              authConfigured: Boolean(data.authConfigured),
+            });
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setStatus({
+              status: "OFFLINE",
+              retrievalStatus: "UNAVAILABLE",
+              totalVerifiedGranules: 0,
+              latestAcquisitionDate: null,
+              checkedAt: null,
+              authConfigured: false,
+            });
+          }
+        });
+    };
+    probe();
+    const timer = setInterval(probe, 5 * 60 * 1000);
     return () => {
       cancelled = true;
+      clearInterval(timer);
     };
   }, []);
 
@@ -77,7 +85,7 @@ export default function Sidebar() {
         label: "Alerts & Events",
         icon: "crisis_alert",
         href: "/alerts",
-        badge: `${criticalCount} Critical`,
+        badge: `${criticalCount} Crit (Prov.)`,
         badgeClass: "bg-rose-500/20 text-rose-300 font-medium",
       },
       { id: "time-series", label: "Time Series", icon: "stacked_line_chart", href: "/time-series" },
@@ -238,9 +246,18 @@ export default function Sidebar() {
               <div className="w-full bg-surface-container-highest h-1 rounded-full overflow-hidden">
                 <div className={`h-1 transition-all ${healthBarClass}`} />
               </div>
-              <span className="font-label-sm text-[9px] text-on-surface-variant/80 truncate font-mono">
+              <span
+                className="font-label-sm text-[9px] text-on-surface-variant/80 truncate font-mono"
+                title={
+                  status
+                    ? `Latest NASA Acquisition: ${status.latestAcquisitionDate ?? "N/A"} | Last CMR Retrieval: ${status.checkedAt ?? "N/A"} | Periodic revisit (not real-time)`
+                    : "Probing NASA CMR"
+                }
+              >
                 {status?.totalVerifiedGranules
-                  ? `${status.totalVerifiedGranules.toLocaleString()} Siachen granules • Acq ${status.latestAcquisitionDate ?? "N/A"}`
+                  ? `${status.totalVerifiedGranules.toLocaleString()} granules • Acq ${status.latestAcquisitionDate ?? "N/A"}${
+                      status.checkedAt ? ` • Ret ${status.checkedAt.slice(11, 16)} UTC` : ""
+                    }`
                   : status === null
                   ? "Querying HLSL30, ATL06, MOD10A1..."
                   : "CMR unreachable — check network"}

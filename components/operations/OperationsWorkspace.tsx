@@ -572,6 +572,16 @@ export function DataSourcesWorkspace() {
 
 export function BriefingsWorkspace() {
   const [liveStatus, setLiveStatus] = useState<SystemStatusData | null>(null);
+  const [derivedMeta, setDerivedMeta] = useState<{
+    generatedAt: string;
+    totalBboxAreaKm2: number;
+    epochsCount: number;
+    tracksCount: number;
+    latestEpochLabel: string;
+    latestEpochClearPct: number;
+    latestEpochSnowKm2: number;
+    thinningRateStatus: string;
+  } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -581,20 +591,34 @@ export function BriefingsWorkspace() {
         if (!cancelled && data) setLiveStatus(data);
       })
       .catch(() => {});
+    fetch("/api/nasa-derived")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data?.available && data?.dataset) {
+          const ds = data.dataset;
+          const lastEp = ds.landsatHlsl30Epochs?.[ds.landsatHlsl30Epochs.length - 1];
+          setDerivedMeta({
+            generatedAt: ds.generatedAt,
+            totalBboxAreaKm2: ds.region?.totalBboxAreaKm2 ?? 4230.89,
+            epochsCount: ds.landsatHlsl30Epochs?.length ?? 0,
+            tracksCount: ds.icesat2Atl06Tracks?.length ?? 0,
+            latestEpochLabel: lastEp?.label ?? "Jul 2026",
+            latestEpochClearPct: lastEp?.clearSkyCoveragePct ?? 0,
+            latestEpochSnowKm2: lastEp?.bboxSnowIceAreaKm2 ?? lastEp?.snowIceAreaKm2 ?? 0,
+            thinningRateStatus: ds.thinningRateStatus ?? "DISABLED_NO_SLOPE_COREGISTRATION_OR_REF_DEM",
+          });
+        }
+      })
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
   }, []);
 
-  // Use the latest populated baseline pair (Jan 2024 vs Jul 2024) safely, and disclose 2025–2026 unprocessed state
+  // Legacy synthetic baseline snapshot (2017–2024 presentation reference)
   const latestPopulated = useMemo(() => {
     const populated = SIACHEN_HISTORICAL_RECORDS.filter((r) => r.glacierAreaKm2 !== null);
     return populated[populated.length - 1] ?? SIACHEN_HISTORICAL_RECORDS[15];
-  }, []);
-
-  const prevPopulated = useMemo(() => {
-    const populated = SIACHEN_HISTORICAL_RECORDS.filter((r) => r.glacierAreaKm2 !== null);
-    return populated[populated.length - 2] ?? SIACHEN_HISTORICAL_RECORDS[14];
   }, []);
 
   const siteEvaluations = useMemo(
@@ -616,29 +640,35 @@ export function BriefingsWorkspace() {
       "**Team Poco • AI Congress**",
       `Generated: ${new Date().toISOString()}`,
       "",
-      "> **PROVENANCE & LIMITATIONS NOTICE:** Live NASA CMR granule metadata is verified for 2024–2026. Historical 2017–2024 numerical area/elevation/mass-balance figures below are unverified demonstration baselines (`SYNTHETIC`), and 2025–2026 processed metrics remain `UNAVAILABLE` pending authenticated raster/HDF5 extraction (`NASA_EARTHDATA_TOKEN` + GIS worker). Risk thresholds are provisional.",
+      "> **PROVENANCE & LIMITATIONS NOTICE:** Live NASA CMR granule metadata is verified for 2024–2026 (`LIVE`/`CACHED`), and authentic processed `HLSL30 v2.0` GeoTIFF (`DERIVED`) & `ICESat-2 ATL06 V007` HDF5 (`NASA_OBSERVED`) outputs are served via `/api/nasa-derived`. Legacy 2017–2024 numerical area/elevation/mass-balance baselines remain clearly separated as `SYNTHETIC / UNVERIFIED`. Risk thresholds are provisional and GLOF routing is an experimental 1D scenario simulator.",
       "",
-      "## 1. Live NASA CMR Satellite Coverage (Siachen: 35.42° N, 77.10° E)",
-      `- CMR API Status: ${liveStatus?.status ?? "Not probed"} (${liveStatus?.retrievalStatus ?? "N/A"})`,
+      "## 1. Separated Timestamps & NASA Coverage (Siachen: 35.42° N, 77.10° E)",
+      `- Latest NASA Satellite Acquisition: ${liveStatus?.latestAcquisitionDate ?? "N/A"} (CMR ${liveStatus?.retrievalStatus ?? "N/A"})`,
+      `- Last CMR Retrieval Timestamp: ${liveStatus?.checkedAt ?? "N/A"}`,
+      `- Last Scientific Processing Timestamp: ${derivedMeta?.generatedAt ?? "N/A"}`,
+      "- Dataset Coverage Periods: 2024–2026 (NASA Derived HLSL30 & ATL06) | 2017–2024 (Synthetic Reference Baseline)",
       `- Verified Siachen Granules (2024–2026): ${liveStatus?.totalVerifiedGranules ?? "N/A"} across HLSL30, ATL06, MOD10A1`,
-      `- Latest Authentic Satellite Acquisition: ${liveStatus?.latestAcquisitionDate ?? "N/A"}`,
       "",
-      `## 2. Latest Populated Baseline Snapshot (${latestPopulated.label} — ${latestPopulated.dataType})`,
-      `- Glacier Area: ${latestPopulated.glacierAreaKm2 ?? "N/A"} km² | Glacial Lake Area: ${latestPopulated.glacialLakeAreaKm2 ?? "N/A"} km² | Mean Elevation: ${latestPopulated.meanSurfaceElevationM ?? "N/A"} m`,
-      `- 2025–2026 Processed Metrics: UNAVAILABLE (raw granules verified in CMR; awaiting raster extraction)`,
+      "## 2. Authentic Processed NASA GeoTIFF & HDF5 Summary (2024–2026 — DERIVED / NASA_OBSERVED)",
+      derivedMeta
+        ? `- Exact WGS84-Masked BBox: ${derivedMeta.totalBboxAreaKm2.toLocaleString()} km² | ${derivedMeta.epochsCount} HLSL30 epochs & ${derivedMeta.tracksCount} valid ATL06 tracks | Latest (${derivedMeta.latestEpochLabel}): ${derivedMeta.latestEpochClearPct}% clear, ${derivedMeta.latestEpochSnowKm2.toFixed(1)} km² BBox Snow/Ice (NOT glacier polygon or mass balance) | Thinning dh/dt: ${derivedMeta.thinningRateStatus}`
+        : "- Processed NASA GeoTIFF/HDF5 summary loading or unavailable.",
       "",
-      "## 3. Provisional Site Risk Evaluations (4-Tier Framework)",
+      `## 3. Legacy Synthetic Baseline Snapshot (${latestPopulated.label} — ${latestPopulated.dataType})`,
+      `- Baseline Glacier Area: ${latestPopulated.glacierAreaKm2 ?? "N/A"} km² | Baseline Lake Area: ${latestPopulated.glacialLakeAreaKm2 ?? "N/A"} km² | Baseline Elevation: ${latestPopulated.meanSurfaceElevationM ?? "N/A"} m (${latestPopulated.dataType})`,
+      "",
+      "## 4. Provisional Site Risk Evaluations (4-Tier Framework — SYNTHETIC Site Baselines)",
       ...siteEvaluations.map(
         ({ site, evaluation }) =>
           `- **${site.name}** (${site.code}) — **${evaluation.tier.toUpperCase()}** (Confidence: ${evaluation.confidence}, Provenance: ${evaluation.dataType}): ${evaluation.triggeredRules.join("; ")}`
       ),
       "",
-      "## 4. Monitored Glacier Regions (Verified CMR Bounding Boxes)",
+      "## 5. Monitored Glacier Regions (Verified CMR Bounding Boxes)",
       ...GLACIER_REGIONS.map(
-        (r) => `- **${r.name}** (${r.region}, bbox \`${r.bbox}\`): Baseline Area ${r.areaKm2} km², Provisional Tier: ${r.riskTier}`
+        (r) => `- **${r.name}** (${r.region}, bbox \`${r.bbox}\`): Baseline Area ${r.areaKm2} km² (${r.dataType}), Provisional Tier: ${r.riskTier}`
       ),
       "",
-      "## 5. Human-in-the-Loop Verification Policy",
+      "## 6. Human-in-the-Loop Verification Policy",
       "> Satellite observations and experimental 1D GLOF models cannot guarantee flood arrival timing or trigger automated evacuations. All advisories require glaciologist review and civil authority verification.",
     ];
     return lines.join("\n");
@@ -654,11 +684,6 @@ export function BriefingsWorkspace() {
     a.click();
     URL.revokeObjectURL(url);
   };
-
-  const areaDiff =
-    latestPopulated.glacierAreaKm2 !== null && prevPopulated.glacierAreaKm2 !== null
-      ? latestPopulated.glacierAreaKm2 - prevPopulated.glacierAreaKm2
-      : null;
 
   return (
     <div className="flex-1 flex flex-col h-[calc(100vh-52px)] overflow-y-auto bg-[#080c14] text-slate-200 p-4 lg:p-6 space-y-6">
@@ -696,8 +721,10 @@ export function BriefingsWorkspace() {
       <section className="rounded-xl bg-slate-900/70 border border-slate-800 p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-4">
           <div>
-            <span className="text-[10px] font-mono text-sky-400 uppercase block">
-              Latest NASA CMR Pass: {liveStatus?.latestAcquisitionDate ?? "Probing..."} • Baseline Snapshot: {latestPopulated.label} ({latestPopulated.dataType})
+            <span className="text-[10px] font-mono text-sky-400 block">
+              Latest NASA Acq: {liveStatus?.latestAcquisitionDate ?? "Probing..."} • Last CMR Retrieval:{" "}
+              {liveStatus?.checkedAt ? `${liveStatus.checkedAt.slice(0, 19).replace("T", " ")} UTC` : "..."} • Last Processing:{" "}
+              {derivedMeta?.generatedAt ? `${derivedMeta.generatedAt.slice(0, 19).replace("T", " ")} UTC` : "..."} • Coverage: 2024–2026 (Derived) / 2017–2024 (Synthetic)
             </span>
             <h2 className="font-heading font-bold text-xl text-white">
               Siachen Basin &amp; Eastern Karakoram Cryosphere Assessment
@@ -710,12 +737,14 @@ export function BriefingsWorkspace() {
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 font-mono">
           <div className="p-4 rounded-xl bg-slate-950/80 border border-slate-800">
-            <span className="text-[10px] text-slate-400 uppercase block">Baseline Glacier Area ({latestPopulated.label})</span>
-            <span className="text-xl font-bold text-white block mt-1">
-              {latestPopulated.glacierAreaKm2 !== null ? `${latestPopulated.glacierAreaKm2.toFixed(1)} km²` : "N/A"}
+            <span className="text-[10px] text-slate-400 uppercase block">
+              Derived BBox Snow/Ice ({derivedMeta?.latestEpochLabel ?? "Jul 2026"}) • DERIVED
             </span>
-            <span className="text-[11px] text-amber-400">
-              {areaDiff !== null ? `${areaDiff.toFixed(2)} km² vs ${prevPopulated.label}` : "UNAVAILABLE"} ({latestPopulated.dataType})
+            <span className="text-xl font-bold text-sky-300 block mt-1">
+              {derivedMeta ? `${derivedMeta.latestEpochSnowKm2.toFixed(1)} km²` : "..."}
+            </span>
+            <span className="text-[11px] text-emerald-300">
+              {derivedMeta ? `${derivedMeta.latestEpochClearPct}% clear of ${derivedMeta.totalBboxAreaKm2.toLocaleString()} km² bbox` : "Loading /api/nasa-derived"}
             </span>
           </div>
           <div className="p-4 rounded-xl bg-slate-950/80 border border-slate-800">
@@ -724,7 +753,7 @@ export function BriefingsWorkspace() {
               {latestPopulated.glacialLakeAreaKm2 !== null ? `${latestPopulated.glacialLakeAreaKm2.toFixed(2)} km²` : "N/A"}
             </span>
             <span className="text-[11px] text-rose-300">
-              {latestPopulated.lakeExpansion6mPct !== null ? `+${latestPopulated.lakeExpansion6mPct.toFixed(1)}% 6m` : "N/A"} • 2025–2026 Unprocessed
+              {latestPopulated.lakeExpansion6mPct !== null ? `+${latestPopulated.lakeExpansion6mPct.toFixed(1)}% 6m` : "N/A"} • {latestPopulated.dataType} (2024–2026 NASA Derived on /time-series)
             </span>
           </div>
           <div className="p-4 rounded-xl bg-slate-950/80 border border-slate-800">

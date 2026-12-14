@@ -191,9 +191,9 @@ export default function CleanMissionControl() {
   };
 
   const epochLabel =
-    epochYear >= 2025.0
-      ? `${epochYear % 1 === 0 ? "Jan" : "Jul"} ${Math.floor(epochYear)} (CMR Only — Unprocessed)`
-      : `${epochYear % 1 === 0 ? "Jan" : "Jul"} ${Math.floor(epochYear)} (Baseline)`;
+    epochYear >= 2024.0
+      ? `${epochYear % 1 === 0 ? "Jan" : "Jul"} ${Math.floor(epochYear)} (HLSL30/ATL06 Derived on /time-series)`
+      : `${epochYear % 1 === 0 ? "Jan" : "Jul"} ${Math.floor(epochYear)} (Synthetic Baseline)`;
 
   return (
     <div className="flex-1 flex flex-col h-[calc(100vh-52px)] overflow-hidden p-3.5 bg-[#080c14] text-slate-200 select-none">
@@ -553,7 +553,7 @@ export default function CleanMissionControl() {
 
             {/* Provenance Footer Badge (Bottom-Left) */}
             <div className="absolute left-4 bottom-4 z-20 px-2.5 py-1 rounded-lg bg-slate-950/85 border border-slate-800 text-[10px] font-mono text-slate-400">
-              Schematic Basin Map • Live NASA Public Browse available in{" "}
+              Schematic Basin Map &amp; Synthetic Site Baselines • Live NASA CMR in Right Panel &amp;{" "}
               <Link href="/observations" className="text-sky-400 underline hover:text-sky-300">
                 Observations
               </Link>
@@ -571,7 +571,7 @@ export default function CleanMissionControl() {
                 <span
                   className={`px-2 py-0.5 rounded-full text-[9px] font-semibold font-mono uppercase shrink-0 ${selectedTierStyle.badge}`}
                 >
-                  {selectedSite.riskTier}
+                  {selectedSite.riskTier} • {selectedSite.dataType}
                 </span>
               </div>
 
@@ -683,7 +683,7 @@ export default function CleanMissionControl() {
                   crisis_alert
                 </span>
                 <span className="font-heading text-sm font-semibold text-white">
-                  Provisional Advisories
+                  Provisional Advisories (SYNTHETIC)
                 </span>
               </div>
 
@@ -849,7 +849,9 @@ export default function CleanMissionControl() {
 
             <div className="pt-2 mt-1 border-t border-slate-800/80 flex items-center justify-between text-[10px] font-mono text-slate-500 shrink-0">
               <span>
-                {cmrFeed ? `${cmrFeed.totalHits.toLocaleString()} total CMR hits` : "Periodic satellite revisit"}
+                {cmrFeed
+                  ? `${cmrFeed.totalHits.toLocaleString()} hits • ${cmrFeed.retrievedAt.slice(11, 19)} UTC`
+                  : "Periodic satellite revisit"}
               </span>
               <Link href="/observations" className="text-sky-400 hover:text-sky-300">
                 Inspect Granules →

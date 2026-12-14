@@ -25,12 +25,13 @@ interface SystemStatusSummary {
   status: "OPERATIONAL" | "DEGRADED" | "OFFLINE";
   retrievalStatus: "LIVE" | "CACHED" | "UNAVAILABLE";
   latestAcquisitionDate: string | null;
+  checkedAt: string | null;
   totalVerifiedGranules: number;
   authConfigured: boolean;
 }
 
 const STATIC_WORKSPACE_INDEX: SearchResultItem[] = [
-  { id: "ws-ts", category: "Docs & Workspace", title: "Historical Time-Series & 6-Month Comparison", subtitle: "2017–2024 Baseline, Unavailable 2025–2026 & Live NASA CMR", href: "/time-series" },
+  { id: "ws-ts", category: "Docs & Workspace", title: "Historical Time-Series & NASA Derived Data", subtitle: "2024–2026 NASA GeoTIFF/HDF5, 2017–2024 Synthetic Baseline & Live CMR", href: "/time-series" },
   { id: "ws-alerts", category: "Docs & Workspace", title: "Automated Risk Assessment & Expert Verification", subtitle: "Normal / Watch / Warning / Critical Provisional Engine", href: "/alerts" },
   { id: "ws-obs", category: "Docs & Workspace", title: "NASA Observations & Spectral Inspector", subtitle: "Live CMR Granules (HLSL30, ATL06, MODIS) & Public Browse", href: "/observations" },
   { id: "ws-inv", category: "Docs & Workspace", title: "Investigation Workspace (Before/After Swipe)", subtitle: "Draggable split-view, GeoJSON export & spectral overlays", href: "/investigate" },
@@ -73,32 +74,39 @@ export default function Header() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/system-status")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!cancelled && data) {
-          setSystemStatus({
-            status: data.status ?? "OFFLINE",
-            retrievalStatus: data.retrievalStatus ?? "UNAVAILABLE",
-            latestAcquisitionDate: data.latestAcquisitionDate ?? null,
-            totalVerifiedGranules: data.totalVerifiedGranules ?? 0,
-            authConfigured: Boolean(data.authConfigured),
-          });
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setSystemStatus({
-            status: "OFFLINE",
-            retrievalStatus: "UNAVAILABLE",
-            latestAcquisitionDate: null,
-            totalVerifiedGranules: 0,
-            authConfigured: false,
-          });
-        }
-      });
+    const probe = () => {
+      fetch("/api/system-status")
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!cancelled && data) {
+            setSystemStatus({
+              status: data.status ?? "OFFLINE",
+              retrievalStatus: data.retrievalStatus ?? "UNAVAILABLE",
+              latestAcquisitionDate: data.latestAcquisitionDate ?? null,
+              checkedAt: data.checkedAt ?? null,
+              totalVerifiedGranules: data.totalVerifiedGranules ?? 0,
+              authConfigured: Boolean(data.authConfigured),
+            });
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setSystemStatus({
+              status: "OFFLINE",
+              retrievalStatus: "UNAVAILABLE",
+              latestAcquisitionDate: null,
+              checkedAt: null,
+              totalVerifiedGranules: 0,
+              authConfigured: false,
+            });
+          }
+        });
+    };
+    probe();
+    const timer = setInterval(probe, 5 * 60 * 1000);
     return () => {
       cancelled = true;
+      clearInterval(timer);
     };
   }, []);
 
@@ -197,7 +205,9 @@ export default function Header() {
 
   const cmrSubLabel =
     systemStatus?.latestAcquisitionDate
-      ? `Acq ${systemStatus.latestAcquisitionDate}`
+      ? `Acq ${systemStatus.latestAcquisitionDate}${
+          systemStatus.checkedAt ? ` • Ret ${systemStatus.checkedAt.slice(11, 16)} UTC` : ""
+        }`
       : systemStatus === null
       ? "Siachen Probe"
       : "No Live Feed";
@@ -403,7 +413,7 @@ export default function Header() {
           className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-300 text-xs font-medium transition-colors"
         >
           <span className="material-symbols-outlined text-[15px] text-rose-400">crisis_alert</span>
-          <span className="text-[11px]">{criticalCount} Critical Tier</span>
+          <span className="text-[11px]">{criticalCount} Critical (Provisional)</span>
         </Link>
 
         {/* UTC Clock */}
