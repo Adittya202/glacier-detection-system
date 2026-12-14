@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-14T10:03:48.656Z",
+  "generatedAt": "2026-12-14T16:53:03.375Z",
   "processor": "scripts/process-nasa-siachen.mjs (v2 audit-hardened, Node geotiff + h5wasm + proj4)",
   "softwareVersions": {
-    "node": "v24.21.0",
+    "node": "v24.22.3",
     "geotiff": "3.0.5",
     "h5wasm": "0.11.1",
     "proj4": "2.23.0"
@@ -1035,40 +1035,40 @@
       "crs": "EPSG:32643",
       "bbox": "76.75,35.15,77.45,35.75",
       "totalInsideBboxPixels": 4700991,
-      "clearPixels": 4276025,
-      "cloudMaskedPixels": 407432,
+      "clearPixels": 4172038,
+      "cloudMaskedPixels": 481012,
       "cirrusOnlyMaskedPixels": 0,
-      "nodataPixels": 17534,
-      "negativeReflectancePixels": 881672,
+      "nodataPixels": 47941,
+      "negativeReflectancePixels": 856364,
       "totalBboxAreaKm2": 4230.89,
-      "clearAreaKm2": 3848.42,
-      "clearSkyCoveragePct": 91,
-      "cloudMaskedAreaKm2": 366.69,
-      "cloudMaskedPct": 8.7,
-      "nodataPct": 0.4,
-      "bboxSnowIceAreaKm2": 2372.55,
-      "snowIceAreaKm2": 2372.55,
-      "snowIceFractionOfClearPct": 61.6,
-      "openWaterAreaKm2": 1.29,
-      "meanClearNdsi": 0.4994,
-      "meanClearMcFeetersNdwi": -0.0164,
-      "meanClearNdwi": -0.0164,
+      "clearAreaKm2": 3754.83,
+      "clearSkyCoveragePct": 88.7,
+      "cloudMaskedAreaKm2": 432.91,
+      "cloudMaskedPct": 10.2,
+      "nodataPct": 1,
+      "bboxSnowIceAreaKm2": 2154.33,
+      "snowIceAreaKm2": 2154.33,
+      "snowIceFractionOfClearPct": 57.4,
+      "openWaterAreaKm2": 1.5,
+      "meanClearNdsi": 0.4623,
+      "meanClearMcFeetersNdwi": -0.0373,
+      "meanClearNdwi": -0.0373,
       "fmaskComparison": {
-        "fmaskSnowAreaKm2": 2543.21,
-        "fmaskSnowPixels": 2825790,
-        "ndsiSnowPixels": 2636168,
-        "bothSnowPixels": 2588757,
-        "ndsiOnlySnowPixels": 47411,
-        "fmaskOnlySnowPixels": 237033,
-        "snowAgreementPct": 93.35,
-        "snowIouPct": 90.1,
-        "fmaskWaterAreaKm2": 267.23,
-        "fmaskWaterPixels": 296924,
-        "ndwiWaterPixels": 1428,
-        "bothWaterPixels": 1415,
-        "ndwiOnlyWaterPixels": 13,
-        "fmaskOnlyWaterPixels": 295509,
-        "waterAgreementPct": 93.09
+        "fmaskSnowAreaKm2": 2386.07,
+        "fmaskSnowPixels": 2651186,
+        "ndsiSnowPixels": 2393697,
+        "bothSnowPixels": 2354826,
+        "ndsiOnlySnowPixels": 38871,
+        "fmaskOnlySnowPixels": 296360,
+        "snowAgreementPct": 91.96,
+        "snowIouPct": 87.54,
+        "fmaskWaterAreaKm2": 319,
+        "fmaskWaterPixels": 354448,
+        "ndwiWaterPixels": 1669,
+        "bothWaterPixels": 1664,
+        "ndwiOnlyWaterPixels": 5,
+        "fmaskOnlyWaterPixels": 352784,
+        "waterAgreementPct": 91.54
       },
       "granulesUsed": [
         {
@@ -1576,68 +1576,12 @@
           ]
         },
         {
-          "granuleId": "G3147972572-LPCLOUD",
-          "title": "HLS.L30.T43SFV.2024186T052828.v2.0",
-          "mgrsTile": "T43SFV",
-          "acquisitionDate": "2024-07-04",
-          "cloudCoverPct": 14,
-          "clearPixelsContributed": 1801764,
-          "bandFilesProcessed": [
-            "B03",
-            "B05",
-            "B06",
-            "Fmask"
-          ],
-          "files": [
-            {
-              "band": "B03",
-              "url": "https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/HLSL30.020/HLS.L30.T43SFV.2024186T052828.v2.0/HLS.L30.T43SFV.2024186T052828.v2.0.B03.tif",
-              "fileName": "HLS.L30.T43SFV.2024186T052828.v2.0.B03.tif",
-              "sizeBytes": 29081933,
-              "sha256": "22f3fc51228c234a73bbff9d7eee39c2e6e5ccf3f42ac5b4d72697c18fba4f3b",
-              "gdalNoData": -9999,
-              "epsg": 32643,
-              "resolutionM": 30
-            },
-            {
-              "band": "B05",
-              "url": "https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/HLSL30.020/HLS.L30.T43SFV.2024186T052828.v2.0/HLS.L30.T43SFV.2024186T052828.v2.0.B05.tif",
-              "fileName": "HLS.L30.T43SFV.2024186T052828.v2.0.B05.tif",
-              "sizeBytes": 28880818,
-              "sha256": "8d4cdf2a65e0cb9b8c487c43db87afc42a12639551062a9ce4bf81832ed12095",
-              "gdalNoData": -9999,
-              "epsg": 32643,
-              "resolutionM": 30
-            },
-            {
-              "band": "B06",
-              "url": "https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/HLSL30.020/HLS.L30.T43SFV.2024186T052828.v2.0/HLS.L30.T43SFV.2024186T052828.v2.0.B06.tif",
-              "fileName": "HLS.L30.T43SFV.2024186T052828.v2.0.B06.tif",
-              "sizeBytes": 26972218,
-              "sha256": "0ec957d6ba2cc034c65d9740194d598e3f222ab2af620c99074135d6de76d3bd",
-              "gdalNoData": -9999,
-              "epsg": 32643,
-              "resolutionM": 30
-            },
-            {
-              "band": "Fmask",
-              "url": "https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/HLSL30.020/HLS.L30.T43SFV.2024186T052828.v2.0/HLS.L30.T43SFV.2024186T052828.v2.0.Fmask.tif",
-              "fileName": "HLS.L30.T43SFV.2024186T052828.v2.0.Fmask.tif",
-              "sizeBytes": 2428054,
-              "sha256": "721f998efc806affeb7572de9f10db15cce0d2d7d5f403b1571ee20f9f17e05b",
-              "gdalNoData": 255,
-              "epsg": 32643,
-              "resolutionM": 30
-            }
-          ]
-        },
-        {
           "granuleId": "G3196849100-LPCLOUD",
           "title": "HLS.L30.T43SFV.2024226T052851.v2.0",
           "mgrsTile": "T43SFV",
           "acquisitionDate": "2024-08-13",
           "cloudCoverPct": 15,
-          "clearPixelsContributed": 165785,
+          "clearPixelsContributed": 1501160,
           "bandFilesProcessed": [
             "B03",
             "B05",
@@ -1693,7 +1637,7 @@
           "mgrsTile": "T43SFV",
           "acquisitionDate": "2024-07-28",
           "cloudCoverPct": 25,
-          "clearPixelsContributed": 113767,
+          "clearPixelsContributed": 460127,
           "bandFilesProcessed": [
             "B03",
             "B05",
@@ -1805,7 +1749,7 @@
           "mgrsTile": "T43SGV",
           "acquisitionDate": "2024-07-04",
           "cloudCoverPct": 7,
-          "clearPixelsContributed": 66795,
+          "clearPixelsContributed": 82837,
           "bandFilesProcessed": [
             "B03",
             "B05",
@@ -5302,8 +5246,6 @@
     }
   ],
   "icesat2RepeatTrackChanges": [],
-  "thinningRateStatus": "DISABLED_NO_SLOPE_COREGISTRATION_OR_REF_DEM",
-  "thinningRateReason": "ICESat-2 elevation thinning rates (dh/dt) are deliberately disabled. Even where same-RGT passes fall within <=150 m (e.g., RGT 1034 Feb 2024 vs Aug 2026: 1,102 proximity pairs), rugged Karakoram slopes, vertical geolocation error (sigma_geo_h ~1.7-2.7 m), and seasonal snowpack aliasing require co-registration against a reference DEM (NASADEM / Copernicus GLO-30) and slope correction before reporting valid dh/dt.",
   "icesat2RepeatTrackDiagnostics": [
     {
       "rgt": "1034",
@@ -5313,7 +5255,9 @@
       "laterDate": "2026-08-20",
       "proximityPairsWithin150m": 1102,
       "thinningRateComputed": false,
-      "reasonDisabled": "Un-coregistered <=150 m proximity pairing lacks cross-track terrain slope correction and reference DEM co-registration (steep Karakoram slopes + vertical geolocation error sigma_geo_h ~1.72-1.77 m + winter-vs-summer snowpack aliasing invalidate raw dh/dt)."
+      "reasonDisabled": "Un-coregistered <=150 m proximity pairing lacks cross-track terrain slope correction and reference DEM co-registration (steep Karakoram slopes + vertical geolocation error sigma_geo_h ~1.7-2.7 m + seasonal snowpack aliasing invalidate raw dh/dt)."
     }
-  ]
+  ],
+  "thinningRateStatus": "DISABLED_NO_SLOPE_COREGISTRATION_OR_REF_DEM",
+  "thinningRateReason": "ICESat-2 elevation thinning rates (dh/dt) are deliberately disabled. Even where same-RGT passes fall within <=150 m, rugged Karakoram slopes, vertical geolocation error (sigma_geo_h ~1.7-2.7 m), and seasonal snowpack differences require co-registration against a reference DEM (e.g., NASADEM / Copernicus GLO-30) and slope correction before reporting valid dh/dt."
 }
