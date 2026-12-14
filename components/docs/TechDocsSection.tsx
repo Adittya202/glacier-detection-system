@@ -64,8 +64,8 @@ export function TechDocsSection() {
                   <div className="text-[10px] text-slate-400">/api/nasa-search &amp; /api/observations (BBox + Date Subsetting)</div>
                 </div>
                 <div className="p-2.5 rounded bg-slate-950 border border-slate-800 text-slate-300">
-                  <div className="text-white font-bold">NDSI / NDWI &amp; Hydrodynamics</div>
-                  <div className="text-[10px] text-slate-400">Snow/Lake boundary masks, Froehlich Q_peak &amp; wave routing</div>
+                  <div className="text-white font-bold">NDSI / McFeeters NDWI &amp; ATL06</div>
+                  <div className="text-[10px] text-slate-400">30 m HLSL30 GeoTIFF + HDF5 ATL06 processor &amp; 1D GLOF simulator</div>
                 </div>
                 <div className="p-2.5 rounded bg-slate-950 border border-slate-800 text-slate-300">
                   <div className="text-white font-bold">4-Tier Risk &amp; Verification</div>
@@ -151,15 +151,26 @@ export function TechDocsSection() {
                 <td className="p-3 text-slate-400">Dynamic Froehlich (2008) &amp; Manning-Strickler routing; not calibrated for civil evacuation guarantees.</td>
               </tr>
               <tr>
-                <td className="p-3 font-semibold text-white">Target Triage &amp; DInSAR Crevasse Dilation</td>
+                <td className="p-3 font-semibold text-white">NASA GeoTIFF &amp; HDF5 Scientific Processor</td>
+                <td className="p-3 font-mono text-slate-400">EO Pipeline</td>
+                <td className="p-3 font-mono text-sky-400">scripts/process-nasa-siachen.mjs &amp; /api/nasa-derived</td>
+                <td className="p-3">
+                  <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                    Audit Verified
+                  </span>
+                </td>
+                <td className="p-3 text-slate-400">Processes protected HLSL30 B03/B05/B06/Fmask (0x0F cloud/cirrus mask, Fmask bit 4/5 cross-check) &amp; ICESat-2 ATL06 HDF5 with SHA-256 provenance.</td>
+              </tr>
+              <tr>
+                <td className="p-3 font-semibold text-white">Target Triage &amp; Visual Split Comparator</td>
                 <td className="p-3 font-mono text-slate-400">Investigation</td>
                 <td className="p-3 font-mono text-sky-400">/investigate</td>
                 <td className="p-3">
-                  <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                    Live Operational
+                  <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                    Visual / Synthetic
                   </span>
                 </td>
-                <td className="p-3 text-slate-400">Coherence loss analysis and displacement metrics.</td>
+                <td className="p-3 text-slate-400">Draggable visual comparison &amp; synthetic triage workflow; no live Sentinel-1 DInSAR radar interferometry.</td>
               </tr>
               <tr>
                 <td className="p-3 font-semibold text-white">Glacier Basin Inventory &amp; Attributes</td>
@@ -170,21 +181,21 @@ export function TechDocsSection() {
                     Live Operational
                   </span>
                 </td>
-                <td className="p-3 text-slate-400">Siachen, Teram Shehr, Saltoro, Nubra datasets loaded.</td>
+                <td className="p-3 text-slate-400">Siachen Glacier + 4 Himalayan/Karakoram reference basins (Imja, Trakarding, Gangotri, Baltoro) with live CMR deep-links.</td>
               </tr>
               <tr>
-                <td className="p-3 font-semibold text-white">6-Month Historical Time-Series &amp; Facies</td>
+                <td className="p-3 font-semibold text-white">Authentic 2024–2026 NASA Derived + Synthetic Reference Series</td>
                 <td className="p-3 font-mono text-slate-400">Trend Analytics</td>
                 <td className="p-3 font-mono text-sky-400">/time-series</td>
                 <td className="p-3">
                   <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                    Live Operational
+                    Hybrid Provenance
                   </span>
                 </td>
-                <td className="p-3 text-slate-400">2017–2024 Mass Balance, Jan vs Jul deltas, Siachen Facies &amp; live NASA CMR query.</td>
+                <td className="p-3 text-slate-400">Authentic 2024–2026 HLSL30 BBox snow/ice &amp; ATL06 tracks strictly separated from unverified/synthetic 2017–2024 mass balance &amp; facies charts.</td>
               </tr>
               <tr>
-                <td className="p-3 font-semibold text-white">NDSI / NDWI Spectral Analysis &amp; NASA CMR API</td>
+                <td className="p-3 font-semibold text-white">NASA CMR Subsetting &amp; Spectral Inspector</td>
                 <td className="p-3 font-mono text-slate-400">Earthdata API</td>
                 <td className="p-3 font-mono text-sky-400">/observations &amp; /api/nasa-search</td>
                 <td className="p-3">
@@ -192,29 +203,29 @@ export function TechDocsSection() {
                     Live Operational
                   </span>
                 </td>
-                <td className="p-3 text-slate-400">Landsat 8/9, ICESat-2, MODIS filtering + live NDSI/NDWI formulas &amp; BBox subsetting.</td>
+                <td className="p-3 text-slate-400">Live NASA CMR queries for HLSL30, ATL06/08, MOD10A1/MYD10A1/MOD09GA + McFeeters NDWI (Green/NIR) vs NDSI (Green/SWIR1) reference.</td>
               </tr>
               <tr>
-                <td className="p-3 font-semibold text-white">4-Tier Automated Risk &amp; Expert Verification</td>
+                <td className="p-3 font-semibold text-white">4-Tier Provisional Risk &amp; Expert Verification</td>
                 <td className="p-3 font-mono text-slate-400">Early Warning</td>
                 <td className="p-3 font-mono text-sky-400">/alerts &amp; /api/observations</td>
                 <td className="p-3">
-                  <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                    Live Operational
+                  <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                    Provisional Engine
                   </span>
                 </td>
-                <td className="p-3 text-slate-400">Normal / Watch / Warning / Critical evaluator with glaciologist sign-off log.</td>
+                <td className="p-3 text-slate-400">Normal / Watch / Warning / Critical provisional evaluator (non-operational prototype bounds) with local expert sign-off log.</td>
               </tr>
               <tr>
-                <td className="p-3 font-semibold text-white">Scheduled Cloud Raster Processing Worker</td>
-                <td className="p-3 font-mono text-slate-400">Cloud Pipeline</td>
-                <td className="p-3 font-mono text-slate-400">Python / GIS Worker</td>
+                <td className="p-3 font-semibold text-white">Co-Registered DEM Thinning (dh/dt) &amp; RGI Polygon Clipping</td>
+                <td className="p-3 font-mono text-slate-400">Future GIS</td>
+                <td className="p-3 font-mono text-slate-400">NASADEM / RGI v7.0</td>
                 <td className="p-3">
-                  <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-amber-500/20 text-amber-400 border border-amber-500/30">
-                    Upcoming (Phase 2)
+                  <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-indigo-500/20 text-indigo-400 border border-indigo-500/30">
+                    Planned (Phase 2)
                   </span>
                 </td>
-                <td className="p-3 text-slate-400">Automated pixel-level GeoTIFF NDSI/NDWI raster pipeline persisting to PostGIS.</td>
+                <td className="p-3 text-slate-400">Required to clip BBox snow/ice to exact glacier outlines and compute validated ICESat-2 elevation thinning rates.</td>
               </tr>
               <tr>
                 <td className="p-3 font-semibold text-white">Automated Multi-Channel SMS/CAP Emergency Broadcast</td>
@@ -316,7 +327,7 @@ export function TechDocsSection() {
               V = (1 / n) • R^(2/3) • S^(1/2)
             </div>
             <p className="text-[11px] text-slate-400">
-              Downstream arrival times for key outposts (Warshi, Panamik, Nubra Confluence) are computed based on channel roughness (<code className="text-slate-200">n</code>) and local bed slope (<code className="text-slate-200">S</code>).
+              Experimental 1D scenario sensitivity estimates for Nubra-Shyok nodes (Warshi, Panamik, Nubra Confluence) computed from channel roughness (<code className="text-slate-200">n</code>) and bed slope (<code className="text-slate-200">S</code>). Not validated for operational civil evacuation guarantees.
             </p>
           </div>
         </div>

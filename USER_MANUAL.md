@@ -14,10 +14,10 @@
 High-altitude glaciers across the Karakoram and Himalayas are retreating, surging, and forming unstable moraine-dammed and subglacial lakes. Sudden **Glacial Lake Outburst Floods (GLOFs)** can release tens of millions of cubic meters of water and debris downstream within minutes. While NASA satellites continuously collect Earth observation data, raw satellite scenes require specialized GIS tooling to interpret.
 
 **GMEWS bridges the gap between raw satellite observations and actionable early warnings.** It transforms freely accessible NASA Earth observation datasets into:
-1. Continuous **6-month historical records** (January vs. July comparisons from 2017 to 2026).
-2. Automated **spectral boundary measurements** using **NDSI** (snow/ice) and **NDWI** (glacial lakes), paired with **ICESat-2** laser elevation profiles.
-3. Standardized **4-tier risk evaluations** (`Normal`, `Watch`, `Warning`, `Critical`) with **human-in-the-loop expert verification** so disaster management authorities receive evidence-based decision support rather than unverified automated evacuations.
-4. Interactive **GLOF dam-break flood wave simulations** predicting arrival times and flood depths for downstream valleys.
+1. Authentic **2024–2026 NASA GeoTIFF (`HLSL30 v2.0`) & HDF5 (`ICESat-2 ATL06 V007`) derived measurements** with full SHA-256 file traceability, Fmask cross-validation, and explicit uncertainty separation, alongside clearly labeled **synthetic/unverified 2017–2024 reference charts**.
+2. Automated **spectral boundary measurements** using **NDSI** `(Green - SWIR1) / (Green + SWIR1)` for bounding-box snow/ice and **McFeeters NDWI** `(Green - NIR) / (Green + NIR)` for open water (explicitly distinguished from Xu MNDWI, which uses Green & SWIR1 and confuses snow/ice with water), paired with **ICESat-2 ATL06** laser altimetry transects.
+3. Standardized **4-tier provisional risk evaluations** (`Normal`, `Watch`, `Warning`, `Critical`) with **human-in-the-loop expert verification** so disaster management authorities receive transparent decision support rather than automated evacuations.
+4. Interactive **experimental 1D GLOF scenario simulations** (Froehlich 2008 + Manning-Strickler) for sensitivity analysis across downstream valleys (not validated for operational evacuation guarantees).
 
 ### Primary Geographic Focus: Siachen Glacier
 - **Primary Target:** **Siachen Glacier** (`35.42° N, 77.10° E`, Bounding Box `76.75, 35.15, 77.45, 35.75`, Eastern Karakoram — 76 km central trunk from Indira Col at 5,753 m ASL down to the Nubra Valley snout at 3,620 m ASL).
@@ -57,7 +57,7 @@ The primary situational-awareness screen for operators.
 - **Layer Shader Controls:** Switch the map canvas between `SAR Coherence`, `Optical RGB`, `Elevation DEM`, and `Thermal IR`, and toggle **Flow Vectors** (`Vectors`) and **Subglacial Melt Masks** (`Basins`) on or off.
 - **Interactive Site Pins & Floating HUD:** Click any map pin (*Teram Shehr*, *Siachen Trunk*, *Saltoro Hanging Wall*, *Nubra Snout*) to pan/zoom to that sector and inspect its unified risk badge (`Critical`, `Warning`, `Watch`, `Normal`), storage volume, and ICESat-2/InSAR displacement, with one-click deep links to **Investigate Site** (`/investigate`) and **GLOF Sim** (`/glof-modeling`).
 - **Epoch Timeline Scrubber:** Drag the timeline slider (`Jan 2024 – Sep 2026`), press **Play/Pause** for automated epoch playback, or toggle **Compare (`T-12 Mo` / `Baseline '20`)**.
-- **Environmental Advisories & Live Telemetry Stream:** Filter active advisories by tier (`All`, `Critical`, `Warning`, `Watch`) and monitor live-streaming satellite ingest packets (`LANDSAT 9`, `LANDSAT 8`, `ICESat-2`, `MODIS`) with category filters (`all`, `satellite`, `cv`, `alert`) and a **Streaming / Paused** toggle.
+- **Environmental Advisories & Live NASA CMR Pass Feed:** Filter active provisional advisories by tier (`All`, `Critical`, `Warning`, `Watch`) and inspect live NASA CMR granule metadata (`HLSL30`, `ATL06`, `MOD10A1`) with honest acquisition timestamps and retrieval status (`LIVE` / `CACHED` / `UNAVAILABLE`). No simulated real-time telemetry is generated.
 
 ---
 
@@ -105,14 +105,13 @@ Searchable inventory of Eastern Karakoram sectors and Himalayan reference glacie
 ---
 
 ### 3.6 NASA Observations & Spectral Inspector (`/observations`)
-Multi-sensor satellite scene browser and spectral index calculator.
-- **Standardized NASA Dataset Filters:** Filter scenes by **`Landsat 8`**, **`Landsat 9`**, **`ICESat-2`**, and **`MODIS`**, or by sensor type (`Multispectral`, `Laser Altimetry`, `Snow / Albedo`) and keyword search.
-- **5-Mode Spectral Band Switcher:** Switch any scene across **`RGB`**, **`FCC`** (False Color Composite), **`NDSI`** (Normalized Difference Snow Index), **`NDWI`** (Normalized Difference Water Index), and **`NIR/SWIR`** (Band Ratio).
-- **Live Spectral Index Readout Card:** Automatically displays:
-  - Exact mathematical formula: `(Green - SWIR) / (Green + SWIR)` for **NDSI**; `(Green - NIR) / (Green + NIR)` for **NDWI**; `NIR · Red · Green` for **FCC**; `Band 5 / Band 6` for **NIR/SWIR**.
-  - Active pixel classification threshold (`NDSI > 0.40` snow/ice mask; `NDWI > 0.30` glacial lake water mask).
-  - Extracted Siachen glacier or lake area (`km²`) and 6-month `ΔArea` (`km²` and `%`), paired with vector boundary overlays on the viewport.
-- **Radiometric & Viewport Controls:** Adjust **Brightness (`50–150%`)**, **Contrast (`50–150%`)**, **Invert**, **Coordinate Grid (`grid_4x4`)**, pan, zoom, and reset fit-to-screen.
+Multi-sensor NASA CMR satellite scene browser and spectral index reference.
+- **Standardized NASA Dataset Filters:** Query live NASA CMR granules for **`Landsat 8`**, **`Landsat 9`**, **`Landsat 8/9` (`HLSL30 v2.0`)**, **`ICESat-2` (`ATL06` / `ATL08`)**, and **`MODIS` (`MOD10A1` / `MYD10A1` / `MOD09GA`)** with region presets or custom bounding boxes.
+- **5-Mode Visual Preview Switcher:** Inspect public NASA browse JPEGs with **`RGB`**, **`FCC`**, **`NDSI`**, **`NDWI` (McFeeters)**, and **`NIR/SWIR`** contrast previews. Note: browser contrast filters are visual previews only; quantitative pixel-level `.tif` calculations are executed by `scripts/process-nasa-siachen.mjs` and displayed on `/time-series`.
+- **Spectral Index Reference Card:** Documents exact verified band formulas:
+  - **NDSI (Hall et al., 1995):** `(Green - SWIR1) / (Green + SWIR1)` (`(B03 - B06) / (B03 + B06)`), threshold `NDSI > 0.40 & NIR (B05) > 0.11`.
+  - **McFeeters NDWI (1996):** `(Green - NIR) / (Green + NIR)` (`(B03 - B05) / (B03 + B05)`), threshold `NDWI > 0.30 & NDSI <= 0.40 & SWIR1 (B06) < 0.10`. Explicitly distinguished from **Xu (2006) MNDWI** (`(Green - SWIR1) / (Green + SWIR1)`), which shares bands with NDSI and misclassifies snow/ice as water.
+- **Radiometric & Viewport Controls:** Adjust **Brightness (`50–150%`)**, **Contrast (`50–150%`)**, **Coordinate Grid (`grid_4x4`)**, pan, zoom, and server-side protected download status probing.
 
 ---
 
@@ -133,16 +132,15 @@ Transparent multi-indicator warning engine and human-in-the-loop sign-off consol
 
 ---
 
-### 3.8 Historical Time-Series & 6-Month Comparison (`/time-series`)
-Longitudinal trend analysis and live NASA Earthdata subsetting workspace.
-- **6-Month Interval Comparison (January vs. July):**
-  - Use quick presets (`Jan vs Jul 2025`, `Jan vs Jul 2026`, `2017 → 2026`) or pick any two semi-annual snapshots (`2017–2026`) from the dropdowns.
-  - Displays side-by-side cards for **Glacier Area (NDSI, `km²`)**, **Glacial Lake Area (NDWI, `km²`)**, and **Mean Surface Elevation (ICESat-2, `m`)** with exact net changes, percentage deltas, and risk tier shifts.
-- **2017–2024 Glacier Mass Balance (GMb) Chart:** Interactive SVG bar chart (`m w.e. y⁻¹`) with hover inspection, 8-year mean balance readout, and a least-squares linear trendline highlighting long-term mass loss.
-- **2017–2024 Siachen Glacier Facies Distribution Chart:** Toggle between **Grouped** and **Stacked** bar views tracking **FPZ** (Firn/Percolation Zone), **WSZ** (Wet Snow Zone), **BIZ** (Bare Ice Zone), **DCIZ** (Debris-Covered Ice Zone), and **Total Ablation** percentages; click any year (`2017–2024`) to inspect exact facies numbers.
+### 3.8 Historical Time-Series & Authentic NASA Derived Measurements (`/time-series`)
+Separates authentic 2024–2026 processed NASA observations from synthetic/unverified 2017–2024 demonstration series:
+- **Authentic 2024–2026 NASA GeoTIFF & HDF5 Section (`GET /api/nasa-derived`):**
+  - Displays 6 semi-annual **HLSL30 v2.0** (`C2021957657-LPCLOUD`) composites masked to exact WGS84 Siachen bbox pixel centers (`4,230.89 km²` on 30 m `EPSG:32643` UTM43N), masked for **Fmask bits 0–3** (cirrus, cloud, adjacent, shadow), with **BBox Snow/Ice Area** (explicitly labeled as NOT glacier polygon area and NOT mass balance), **Fmask Bit 4/5 cross-validation agreement & IoU**, **McFeeters NDWI open water area**, and expandable **SHA-256 source file checksums**.
+  - Displays 4 **ICESat-2 ATL06 V007** (`C3564876127-NSIDC_CPRD`) HDF5 transects with explicit separation of **Spatial Standard Deviation (`stdDevHeightM`, ~600–900 m)**, **Per-Segment Photon-Fitting RMS (`h_li_sigma`, ~0.25–0.45 m)**, and **Vertical Geolocation Error (`sigma_geo_h`)**. Elevation thinning rates (`dh/dt`) remain deliberately **DISABLED** until co-registered against a reference DEM (e.g., NASADEM / Copernicus GLO-30).
+- **Clearly Labeled Synthetic / Unverified Historical Reference Charts (`2017–2024`):**
+  - Marked with explicit `SYNTHETIC` / `UNVERIFIED` provenance banners (2025–2026 historical slots explicitly marked unavailable rather than extrapolated).
 - **Live NASA Earthdata CMR Subsetting Panel:**
-  - Select a region preset (*Siachen*, *Imja*, *Trakarding*, *Gangotri*, *Baltoro*) or enter any custom **Bounding Box (`W,S,E,N`)**, **Dataset (`Landsat 8/9`, `ICESat-2`, `MODIS`, `All`)**, and **Start / End Date**.
-  - Clicking **Query NASA CMR** calls `/api/nasa-search` to fetch real granule metadata from NASA's Common Metadata Repository (`cmr.earthdata.nasa.gov`)—demonstrating targeted coordinate subsetting instead of full-scene downloads—with automatic offline fallback.
+  - Select a region preset (*Siachen*, *Imja*, *Trakarding*, *Gangotri*, *Baltoro*) or enter any custom **Bounding Box (`W,S,E,N`)**, **Dataset**, and **Start / End Date**. Clicking **Query NASA CMR** calls `/api/nasa-search` directly against `cmr.earthdata.nasa.gov` (returns real error/empty state if NASA is unavailable — never fabricates granules).
 
 ---
 
@@ -191,19 +189,20 @@ Serves filtered historical 6-month records and live-evaluated risk assessments f
   - `startYear` / `endYear` (`2017` – `2026`)
 
 ### `GET /api/nasa-search`
-Queries NASA's public Common Metadata Repository (`https://cmr.earthdata.nasa.gov/search/granules.json`) by bounding box and temporal window, returning matching satellite granules (with automatic fallback to cached Siachen metadata when offline).
-- **Optional Query Parameters:**
-  - `bbox` (default: `76.75,35.15,77.45,35.75`)
-  - `dataset` (`Landsat 8/9` | `ICESat-2` | `MODIS` | `all`)
-  - `startDate` / `endDate` (`YYYY-MM-DD`)
-  - `pageSize` (`1` – `25`, default: `10`)
+Queries NASA's public Common Metadata Repository (`https://cmr.earthdata.nasa.gov/search/granules.json`) by bounding box and temporal window, returning real granule metadata with server-side TTL caching (never fabricates granules on error).
+
+### `GET /api/nasa-derived`
+Serves the audit-hardened processed NASA GeoTIFF (`HLSL30 v2.0`) and HDF5 (`ICESat-2 ATL06 V007`) dataset (`data/nasa-derived-siachen.json`) with SHA-256 source file manifests, Fmask cross-validation metrics, and software versions.
+
+### `GET /api/system-status` & `GET /api/nasa-protected`
+Reports live NASA CMR health, verified Siachen granule counts, latest acquisition timestamps, and secure server-side `NASA_EARTHDATA_TOKEN` configuration status (never exposes token material).
 
 ---
 
 ## 5. Suggested 3-Minute Live Demo Flow for Judges
 
-1. **Start at Mission Control (`/`)**: Show the Siachen Basin overview, click *Teram Shehr Subglacial Basin* (`Critical`), and demonstrate `Ctrl+K` global search.
-2. **Show Spectral Extraction (`/observations` & `/investigate`)**: Switch between `NDSI` and `NDWI` on `/observations` to highlight the live formula & 6-month `ΔArea` card, then drag the before/after divider line on `/investigate`.
-3. **Show 6-Month Historical Trends & Live NASA API (`/time-series`)**: Toggle `Jan vs Jul 2026`, inspect the `2017–2024` Mass Balance and Glacier Facies charts, and click **Query NASA CMR** to pull live NASA Earthdata granules for Siachen's bounding box.
-4. **Show Automated Risk & Human Verification (`/alerts`)**: Walk through the 4-tier thresholds (`Normal → Watch → Warning → Critical`), drag a *What-If* slider, and click **Mark Verified by Glaciologist** to show human-in-the-loop decision support.
-5. **Show Downstream Impact & Dossier (`/glof-modeling` & `/docs`)**: Adjust the dam-break sliders to show flood arrival lead times (`T+42 min` to Warshi), and conclude on `/docs` showcasing **Team Poco** and the full technical whitepaper.
+1. **Start at Mission Control (`/`)**: Show the Siachen Basin overview, click *Teram Shehr Subglacial Basin* (`Critical • Provisional`), and demonstrate `Ctrl+K` global search.
+2. **Show Authentic Processed NASA Data (`/time-series`)**: Present the 2024–2026 HLSL30 GeoTIFF table (BBox Snow/Ice + Fmask Bit 4/5 cross-check + SHA-256 file manifest) and the 4 ICESat-2 ATL06 HDF5 transects (explaining Spatial SD vs `h_li_sigma` vs `sigma_geo_h`), then click **Query NASA CMR** to pull live NASA Earthdata metadata.
+3. **Show Spectral Reference & Visual Comparator (`/observations` & `/investigate`)**: Show live NASA CMR filtering and the distinction between NDSI `(B03-B06)/(B03+B06)` and McFeeters NDWI `(B03-B05)/(B03+B05)`.
+4. **Show Provisional Risk & Human Verification (`/alerts`)**: Walk through the 4-tier provisional thresholds (`Normal → Watch → Warning → Critical`), adjust a *What-If* slider, and click **Mark Verified by Glaciologist**.
+5. **Show Experimental GLOF Simulator & Dossier (`/glof-modeling` & `/docs`)**: Adjust dam-break sliders to demonstrate dynamic Froehlich/Manning-Strickler sensitivity (explicitly noting it is an experimental scenario simulator), and conclude on `/docs` showcasing **Team Poco**.

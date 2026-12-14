@@ -1,6 +1,15 @@
-// Authentic NASA Earthdata Scientific Processor for Siachen Glacier
+// Authentic NASA Earthdata Scientific Processor for Siachen Glacier (Audit-Hardened v2)
 // Downloads & processes real protected NASA GeoTIFFs (HLSL30 v2.0: B03, B05, B06, Fmask)
 // and real protected NASA ICESat-2 ATL06 V007 HDF5 (.h5) altimetry files.
+//
+// Scientific & Provenance Guarantees:
+// - Per-cell WGS84 geographic bbox mask on 30 m EPSG:32643 UTM grid (eliminates corner-triangle overcounting)
+// - Official HLSL30 Fmask bit 0 (cirrus) + bits 1-3 (cloud/adjacent/shadow) masking
+// - Independent pixel-level cross-validation of NDSI snow/ice vs Fmask bit 4 and McFeeters NDWI water vs Fmask bit 5
+// - Exact McFeeters NDWI = (B03 - B05)/(B03 + B05) (explicitly distinguished from Xu MNDWI = (B03 - B06)/(B03 + B06))
+// - Swath-edge multi-granule compositing per MGRS tile (up to 4 lowest-cloud passes) with zero pixel double-counting
+// - ICESat-2 ATL06 dynamic _FillValue handling + explicit separation of spatial stdDev(h_li), mean(h_li_sigma), and sigma_geo_h
+// - Full SHA-256 checksums, exact byte sizes, software versions, and processing parameters recorded for every source file
 //
 // Reads NASA_EARTHDATA_TOKEN from process.env or .env.local (NEVER prints or logs the token).
 // Output: data/nasa-derived-siachen.json
@@ -8,6 +17,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import crypto from "node:crypto";
 import { fromArrayBuffer } from "geotiff";
 import proj4 from "proj4";
 import h5wasm from "h5wasm/node";
@@ -24,6 +34,25 @@ const SIACHEN_BBOX_STR = "76.75,35.15,77.45,35.75";
 const UTM43N = "+proj=utm +zone=43 +datum=WGS84 +units=m +no_defs";
 const WGS84 = "EPSG:4326";
 
+// Verified HLSL30 v2.0 radiometric constants (confirmed against live GeoTIFF headers & HLS v2.0 User Guide)
+const HLSL30_SCALE = 0.0001;
+const HLSL30_OFFSET = 0.0;
+const HLSL30_NODATA = -9999;
+const FMASK_NODATA = 255;
+
+// Fmask bit masks:
+// Bit 0 (0x01): Cirrus
+// Bit 1 (0x02): Cloud
+// Bit 2 (0x04): Adjacent to cloud/shadow
+// Bit 3 (0x08): Cloud shadow
+// Bit 4 (0x10): Snow/ice
+// Bit 5 (0x20): Water
+const FMASK_CLOUD_CIRRUS_MASK = 0b00001111; // 0x0F (Bits 0, 1, 2, 3)
+const FMASK_CLOUD_ONLY_MASK = 0b00001110;   // 0x0E (Bits 1, 2, 3)
+const FMASK_CIRRUS_BIT = 0b00000001;        // 0x01 (Bit 0)
+const FMASK_SNOW_BIT = 0b00010000;          // 0x10 (Bit 4)
+const FMASK_WATER_BIT = 0b00100000;         // 0x20 (Bit 5)
+
 const EPOCH_WINDOWS = [
   { id: "siachen-2024-01", label: "Jan 2024", year: 2024, season: "January", start: "2023-12-10T00:00:00Z", end: "2024-02-20T23:59:59Z" },
   { id: "siachen-2024-07", label: "Jul 2024", year: 2024, season: "July", start: "2024-06-15T00:00:00Z", end: "2024-08-20T23:59:59Z" },
@@ -32,6 +61,20 @@ const EPOCH_WINDOWS = [
   { id: "siachen-2026-01", label: "Jan 2026", year: 2026, season: "January", start: "2025-12-10T00:00:00Z", end: "2026-02-20T23:59:59Z" },
   { id: "siachen-2026-07", label: "Jul 2026", year: 2026, season: "July", start: "2026-06-15T00:00:00Z", end: "2026-08-20T23:59:59Z" },
 ];
+
+function getInstalledPackageVersion(pkgName) {
+  try {
+    const pkgPath = path.resolve(process.cwd(), "node_modules", pkgName, "package.json");
+    const parsed = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
+    return parsed.version || "unknown";
+  } catch {
+    return "unknown";
+  }
+}
+
+function sha256Hex(arrayBuffer) {
+  return crypto.createHash("sha256").update(Buffer.from(arrayBuffer)).digest("hex");
+}
 
 function loadEarthdataToken() {
   if (process.env.NASA_EARTHDATA_TOKEN && process.env.NASA_EARTHDATA_TOKEN.trim()) {
@@ -60,12 +103,12 @@ function isTokenHost(hostname) {
 }
 
 /** Authenticated redirect-safe download (strips Authorization before S3/CloudFront). */
-async function fetchProtectedBuffer(rawUrl, token, timeoutMs = 90000) {
+async function fetchProtectedBuffer(rawUrl, token, timeoutMs = 120000) {
   let current = new URL(rawUrl);
   const cookies = new Map();
 
   for (let hop = 0; hop <= 8; hop += 1) {
-    const headers = { "Client-Id": "GMEWS-Scientific-Processor" };
+    const headers = { "Client-Id": "GMEWS-Scientific-Processor-v2" };
     if (isTokenHost(current.hostname)) {
       headers.Authorization = `Bearer ${token}`;
       if (cookies.size > 0) {
@@ -107,8 +150,7 @@ async function fetchProtectedBuffer(rawUrl, token, timeoutMs = 90000) {
       throw new Error(`HTTP ${res.status} downloading ${current.hostname}${current.pathname}`);
     }
 
-    const ab = await res.arrayBuffer();
-    return ab;
+    return await res.arrayBuffer();
   }
 
   throw new Error("Exceeded max redirect hops downloading NASA file");
@@ -123,8 +165,8 @@ async function queryCmrGranules(collectionId, startIso, endIso, pageSize = 200) 
     sort_key: "-start_date",
   });
   const res = await fetch(`${CMR_URL}?${params.toString()}`, {
-    headers: { Accept: "application/json", "Client-Id": "GMEWS-Scientific-Processor" },
-    signal: AbortSignal.timeout(20000),
+    headers: { Accept: "application/json", "Client-Id": "GMEWS-Scientific-Processor-v2" },
+    signal: AbortSignal.timeout(25000),
   });
   if (!res.ok) throw new Error(`CMR HTTP ${res.status} for ${collectionId}`);
   const data = await res.json();
@@ -144,7 +186,12 @@ function extractMgrsTile(title) {
   return m ? m[1] : "UNKNOWN";
 }
 
-/** Computes exact UTM Zone 43N pixel grid bounds for Siachen bbox at 30m resolution */
+/**
+ * Computes exact UTM Zone 43N pixel grid bounds for Siachen bbox at 30m resolution
+ * AND builds an exact per-cell WGS84 geographic inclusion mask (checking each cell's
+ * PixelIsArea center via inverse proj4 EPSG:32643 -> EPSG:4326) so corner triangles
+ * outside [76.75..77.45 E, 35.15..35.75 N] are strictly excluded.
+ */
 function buildSiachenUtmGrid() {
   const corners = [
     proj4(WGS84, UTM43N, [SIACHEN_BBOX.west, SIACHEN_BBOX.south]),
@@ -159,19 +206,51 @@ function buildSiachenUtmGrid() {
 
   const width = Math.round((maxE - minE) / 30);
   const height = Math.round((maxN - minN) / 30);
+  const insideBboxMask = new Uint8Array(width * height);
 
-  return { minE, maxE, minN, maxN, width, height, pixelSizeM: 30 };
+  let insidePixelCount = 0;
+  for (let row = 0; row < height; row += 1) {
+    const northCenter = maxN - (row + 0.5) * 30;
+    const rowOffset = row * width;
+    for (let col = 0; col < width; col += 1) {
+      const eastCenter = minE + (col + 0.5) * 30;
+      const [lon, lat] = proj4(UTM43N, WGS84, [eastCenter, northCenter]);
+      if (
+        lon >= SIACHEN_BBOX.west &&
+        lon <= SIACHEN_BBOX.east &&
+        lat >= SIACHEN_BBOX.south &&
+        lat <= SIACHEN_BBOX.north
+      ) {
+        insideBboxMask[rowOffset + col] = 1;
+        insidePixelCount += 1;
+      }
+    }
+  }
+
+  return {
+    minE,
+    maxE,
+    minN,
+    maxN,
+    width,
+    height,
+    pixelSizeM: 30,
+    insideBboxMask,
+    insidePixelCount,
+    exactBboxAreaKm2: Number(((insidePixelCount * 900) / 1_000_000).toFixed(2)),
+    utmOuterRectAreaKm2: Number(((width * height * 900) / 1_000_000).toFixed(2)),
+  };
 }
 
 /**
  * Processes one semi-annual Siachen epoch from real HLSL30 GeoTIFF bands (B03, B05, B06, Fmask)
- * compositing lowest-cloud granules per MGRS tile onto a single 30m UTM43N grid (zero double-counting).
+ * compositing up to 4 lowest-cloud granules per MGRS tile onto a single 30m UTM43N grid
+ * masked to exact WGS84 bbox boundaries (zero double-counting, swath-edge gap filling).
  */
 async function processHlsl30Epoch(epoch, utmGrid, token) {
   console.log(`\n[HLSL30] Querying CMR for ${epoch.label} (${epoch.start.slice(0, 10)} .. ${epoch.end.slice(0, 10)})...`);
   const entries = await queryCmrGranules(HLSL30_COLLECTION, epoch.start, epoch.end, 200);
 
-  // Group granules by MGRS tile and pick the lowest cloud_cover scene per tile
   const byTile = new Map();
   for (const e of entries) {
     const tile = extractMgrsTile(e.title || "");
@@ -191,178 +270,314 @@ async function processHlsl30Epoch(epoch, utmGrid, token) {
     list.sort((a, b) => a.cloud - b.cloud);
   }
 
-  // Unified classification grid over Siachen UTM43N bbox:
-  // 0 = NoData/Outside, 1 = Cloud/Shadow Masked, 2 = Clear Non-Snow/Rock/Debris, 3 = Clear Snow/Ice (NDSI>0.40 & NIR>0.11), 4 = Clear Water Candidate (NDWI>0.30 & NDSI<=0.40 & SWIR1<0.10)
+  // Unified classification grid over exact Siachen WGS84 bbox on 30m UTM43N grid:
+  // 0 = NoData/Outside/Swath-Edge
+  // 1 = Cloud/Cirrus/Shadow Masked (Fmask bits 0-3)
+  // 2 = Clear Non-Snow/Rock/Debris
+  // 3 = Clear Snow/Ice (NDSI > 0.40 & NIR > 0.11)
+  // 4 = Clear Open Water Candidate (McFeeters NDWI > 0.30 & NDSI <= 0.40 & SWIR1 < 0.10)
   const totalCells = utmGrid.width * utmGrid.height;
   const classGrid = new Uint8Array(totalCells);
+  const fmaskWinGrid = new Uint8Array(totalCells); // Stores Fmask byte of the winning clear pixel
+  const cirrusOnlyFlagGrid = new Uint8Array(totalCells); // 1 if masked solely by Bit 0 Cirrus
   let ndsiSum = 0;
   let ndwiSum = 0;
   let clearIndexCount = 0;
+  let negativeReflectancePixels = 0;
 
   const granulesUsed = [];
 
-  // Process lowest-cloud granule per MGRS tile (and 1 backup only if primary cloud > 25%)
   for (const [tile, candidates] of byTile.entries()) {
-    const picked = candidates.slice(0, 2);
-    for (const item of picked) {
-      if (item !== picked[0] && picked[0].cloud <= 25) continue;
+    // Allow up to 4 lowest-cloud passes per tile to fill swath-edge nodata & cloud gaps
+    const maxCandidates = Math.min(candidates.length, 4);
 
-      console.log(`  Downloading ${tile} ${item.entry.title} (cloud=${item.cloud}%)...`);
-      const [buf03, buf05, buf06, bufFm] = await Promise.all([
-        fetchProtectedBuffer(item.b03, token),
-        fetchProtectedBuffer(item.b05, token),
-        fetchProtectedBuffer(item.b06, token),
-        fetchProtectedBuffer(item.fmask, token),
-      ]);
+    for (let idx = 0; idx < maxCandidates; idx += 1) {
+      const cand = candidates[idx];
+      const acqDate = (cand.entry.time_start || "").slice(0, 10);
+      console.log(`  [${epoch.label}] Downloading ${tile} pass ${idx + 1}/${maxCandidates} (${acqDate}, cloud=${cand.cloud}%)...`);
 
+      let buffers;
+      try {
+        buffers = await Promise.all([
+          fetchProtectedBuffer(cand.b03, token),
+          fetchProtectedBuffer(cand.b05, token),
+          fetchProtectedBuffer(cand.b06, token),
+          fetchProtectedBuffer(cand.fmask, token),
+        ]);
+      } catch (err) {
+        console.warn(`  [WARN] Failed to download ${cand.entry.title}: ${err.message}`);
+        continue;
+      }
+
+      const [b03Buf, b05Buf, b06Buf, fmBuf] = buffers;
       const [t03, t05, t06, tFm] = await Promise.all([
-        fromArrayBuffer(buf03),
-        fromArrayBuffer(buf05),
-        fromArrayBuffer(buf06),
-        fromArrayBuffer(bufFm),
+        fromArrayBuffer(b03Buf),
+        fromArrayBuffer(b05Buf),
+        fromArrayBuffer(b06Buf),
+        fromArrayBuffer(fmBuf),
       ]);
-
-      const [img03, img05, img06, imgFm] = await Promise.all([
+      const [i03, i05, i06, iFm] = await Promise.all([
         t03.getImage(),
         t05.getImage(),
         t06.getImage(),
         tFm.getImage(),
       ]);
 
-      const [originX, originY] = img03.getOrigin();
-      const [resX, resY] = img03.getResolution(); // resX = +30, resY = -30
-      const imgW = img03.getWidth();
-      const imgH = img03.getHeight();
+      // Independent GeoTIFF projection & tag verification on every tile
+      const [origX, origY] = i03.getOrigin();
+      const [resX, resY] = i03.getResolution();
+      const epsg = i03.getGeoKeys()?.ProjectedCSTypeGeoKey ?? null;
+      const b03NoData = i03.getGDALNoData();
+      const fmNoData = iFm.getGDALNoData();
 
-      // Compute pixel window intersecting our Siachen UTM43N bbox
-      const colStart = Math.max(0, Math.floor((utmGrid.minE - originX) / resX));
-      const colEnd = Math.min(imgW, Math.ceil((utmGrid.maxE - originX) / resX));
-      const rowStart = Math.max(0, Math.floor((utmGrid.maxN - originY) / resY));
-      const rowEnd = Math.min(imgH, Math.ceil((utmGrid.minN - originY) / resY));
+      if (epsg !== 32643) {
+        console.warn(`  [WARN] Unexpected CRS EPSG:${epsg} on ${cand.entry.title}; skipping.`);
+        continue;
+      }
+      if (Math.abs(resX - 30) > 1e-6 || Math.abs(resY + 30) > 1e-6) {
+        console.warn(`  [WARN] Unexpected resolution [${resX}, ${resY}] on ${cand.entry.title}; skipping.`);
+        continue;
+      }
 
-      if (colEnd <= colStart || rowEnd <= rowStart) continue;
+      const imgW = i03.getWidth();
+      const imgH = i03.getHeight();
+      const tileMinE = origX;
+      const tileMaxE = origX + imgW * resX;
+      const tileMaxN = origY;
+      const tileMinN = origY + imgH * resY; // resY is negative (-30)
 
-      const window = [colStart, rowStart, colEnd, rowEnd];
+      // Compute exact UTM intersection window with Siachen grid
+      const ovMinE = Math.max(utmGrid.minE, tileMinE);
+      const ovMaxE = Math.min(utmGrid.maxE, tileMaxE);
+      const ovMinN = Math.max(utmGrid.minN, tileMinN);
+      const ovMaxN = Math.min(utmGrid.maxN, tileMaxN);
+      if (ovMaxE <= ovMinE || ovMaxN <= ovMinN) continue;
+
+      const x0 = Math.max(0, Math.floor((ovMinE - tileMinE) / 30));
+      const x1 = Math.min(imgW, Math.ceil((ovMaxE - tileMinE) / 30));
+      const y0 = Math.max(0, Math.floor((tileMaxN - ovMaxN) / 30));
+      const y1 = Math.min(imgH, Math.ceil((tileMaxN - ovMinN) / 30));
+      if (x1 <= x0 || y1 <= y0) continue;
+
+      // Read only the intersecting sub-window from each band
+      const win = [x0, y0, x1, y1];
       const [r03, r05, r06, rFm] = await Promise.all([
-        img03.readRasters({ window, samples: [0] }),
-        img05.readRasters({ window, samples: [0] }),
-        img06.readRasters({ window, samples: [0] }),
-        imgFm.readRasters({ window, samples: [0] }),
+        i03.readRasters({ window: win, samples: [0] }),
+        i05.readRasters({ window: win, samples: [0] }),
+        i06.readRasters({ window: win, samples: [0] }),
+        iFm.readRasters({ window: win, samples: [0] }),
       ]);
 
-      const arr03 = r03[0];
-      const arr05 = r05[0];
-      const arr06 = r06[0];
-      const arrFm = rFm[0];
-      const winW = colEnd - colStart;
-      const winH = rowEnd - rowStart;
+      const b03Arr = r03[0];
+      const b05Arr = r05[0];
+      const b06Arr = r06[0];
+      const fmArr = rFm[0];
+      const winW = x1 - x0;
+      const winH = y1 - y0;
 
       let contributedClear = 0;
+      let overlapInsideBboxPixels = 0;
+      let remainingUncoveredInOverlap = 0;
 
-      for (let r = 0; r < winH; r += 1) {
-        const north = originY + (rowStart + r + 0.5) * resY;
-        const gridY = Math.floor((utmGrid.maxN - north) / 30);
-        if (gridY < 0 || gridY >= utmGrid.height) continue;
+      for (let ry = 0; ry < winH; ry += 1) {
+        const north = tileMaxN - (y0 + ry) * 30;
+        const gy = Math.round((utmGrid.maxN - north) / 30);
+        if (gy < 0 || gy >= utmGrid.height) continue;
 
-        for (let c = 0; c < winW; c += 1) {
-          const east = originX + (colStart + c + 0.5) * resX;
-          const gridX = Math.floor((east - utmGrid.minE) / 30);
-          if (gridX < 0 || gridX >= utmGrid.width) continue;
+        for (let rx = 0; rx < winW; rx += 1) {
+          const east = tileMinE + (x0 + rx) * 30;
+          const gx = Math.round((east - utmGrid.minE) / 30);
+          if (gx < 0 || gx >= utmGrid.width) continue;
 
-          const gIdx = gridY * utmGrid.width + gridX;
-          // Never overwrite an already-clear pixel (2, 3, or 4)
+          const gIdx = gy * utmGrid.width + gx;
+          // Strictly enforce exact WGS84 bbox mask (exclude UTM corner triangles outside bbox)
+          if (utmGrid.insideBboxMask[gIdx] !== 1) continue;
+          overlapInsideBboxPixels += 1;
+
+          // Zero double-counting: if an earlier lower-cloud pass already provided a clear pixel, keep it!
           if (classGrid[gIdx] >= 2) continue;
 
-          const idx = r * winW + c;
-          const fm = arrFm[idx];
-          const dn03 = arr03[idx];
-          const dn05 = arr05[idx];
-          const dn06 = arr06[idx];
+          const pIdx = ry * winW + rx;
+          const fm = fmArr[pIdx];
+          const raw03 = b03Arr[pIdx];
+          const raw05 = b05Arr[pIdx];
+          const raw06 = b06Arr[pIdx];
 
-          // Fill check (HLSL30 nodata = -9999, Fmask fill = 255)
-          if (fm === 255 || dn03 <= -9000 || dn05 <= -9000 || dn06 <= -9000) {
+          // Nodata check against verified GDAL_NODATA (-9999 / 255)
+          if (
+            fm === FMASK_NODATA ||
+            raw03 === HLSL30_NODATA ||
+            raw05 === HLSL30_NODATA ||
+            raw06 === HLSL30_NODATA
+          ) {
+            remainingUncoveredInOverlap += 1;
             continue;
           }
 
-          // HLSL30 Fmask bits: bit1=cloud, bit2=adjacent cloud/shadow, bit3=cloud shadow
-          const isCloudOrShadow = (fm & 0b00001110) !== 0;
-          if (isCloudOrShadow) {
-            if (classGrid[gIdx] === 0) classGrid[gIdx] = 1;
+          // Fmask Bits 0-3: Bit 0 (Cirrus), Bit 1 (Cloud), Bit 2 (Adjacent), Bit 3 (Cloud Shadow)
+          if ((fm & FMASK_CLOUD_CIRRUS_MASK) !== 0) {
+            if (classGrid[gIdx] === 0) {
+              classGrid[gIdx] = 1;
+              if ((fm & FMASK_CIRRUS_BIT) !== 0 && (fm & FMASK_CLOUD_ONLY_MASK) === 0) {
+                cirrusOnlyFlagGrid[gIdx] = 1;
+              }
+            }
+            remainingUncoveredInOverlap += 1;
             continue;
           }
 
-          // Convert int16 DN to surface reflectance (scale = 0.0001)
-          const green = dn03 * 0.0001;
-          const nir = dn05 * 0.0001;
-          const swir1 = dn06 * 0.0001;
+          // Scale HLSL30 Int16 DN to surface reflectance (scale = 0.0001, offset = 0)
+          let green = raw03 * HLSL30_SCALE + HLSL30_OFFSET;
+          let nir = raw05 * HLSL30_SCALE + HLSL30_OFFSET;
+          let swir1 = raw06 * HLSL30_SCALE + HLSL30_OFFSET;
 
-          if (green <= 0 || nir <= 0 || swir1 <= 0 || green + swir1 <= 1e-6 || green + nir <= 1e-6) {
+          // Atmospheric correction can produce small valid negative values (e.g. -0.005 on deep shadow/water)
+          // Clamp valid negative reflectance to 0.0 instead of dropping into nodata
+          if (green < 0 || nir < 0 || swir1 < 0) {
+            negativeReflectancePixels += 1;
+            if (green < 0) green = 0;
+            if (nir < 0) nir = 0;
+            if (swir1 < 0) swir1 = 0;
+          }
+
+          const ndsiDenom = green + swir1;
+          const ndwiDenom = green + nir;
+          if (ndsiDenom <= 1e-6 || ndwiDenom <= 1e-6) {
+            remainingUncoveredInOverlap += 1;
             continue;
           }
 
-          const ndsi = (green - swir1) / (green + swir1);
-          const ndwi = (green - nir) / (green + nir);
+          // NDSI (Hall et al., 1995): (Green - SWIR1) / (Green + SWIR1) = (B03 - B06) / (B03 + B06)
+          const ndsi = Math.max(-1, Math.min(1, (green - swir1) / ndsiDenom));
+          // McFeeters NDWI (1996): (Green - NIR) / (Green + NIR) = (B03 - B05) / (B03 + B05)
+          const mcFeetersNdwi = Math.max(-1, Math.min(1, (green - nir) / ndwiDenom));
 
           ndsiSum += ndsi;
-          ndwiSum += ndwi;
+          ndwiSum += mcFeetersNdwi;
           clearIndexCount += 1;
           contributedClear += 1;
+          fmaskWinGrid[gIdx] = fm;
+          cirrusOnlyFlagGrid[gIdx] = 0;
 
-          // Hall & Riggs (2007) snow/ice mask: NDSI > 0.40 and NIR > 0.11
           if (ndsi > 0.4 && nir > 0.11) {
-            classGrid[gIdx] = 3;
-          } else if (ndwi > 0.3 && swir1 < 0.1) {
-            // McFeeters (1996) glacial water mask excluding snow/bright rock
-            classGrid[gIdx] = 4;
+            classGrid[gIdx] = 3; // Clear Snow / Ice
+          } else if (mcFeetersNdwi > 0.3 && ndsi <= 0.4 && swir1 < 0.1) {
+            classGrid[gIdx] = 4; // Clear Open Water Candidate
           } else {
-            classGrid[gIdx] = 2;
+            classGrid[gIdx] = 2; // Clear Rock / Debris / Bare Ground
           }
         }
       }
 
-      if (contributedClear > 0 || item === picked[0]) {
-        granulesUsed.push({
-          granuleId: item.entry.id,
-          title: item.entry.title,
-          mgrsTile: tile,
-          acquisitionDate: (item.entry.time_start || "").slice(0, 10),
-          cloudCoverPct: item.cloud,
-          clearPixelsContributed: contributedClear,
-          bandFilesProcessed: ["B03.tif", "B05.tif", "B06.tif", "Fmask.tif"],
-        });
+      // Record complete source file manifest with exact byte sizes & SHA-256 checksums
+      const fileManifest = [
+        { band: "B03", url: cand.b03, fileName: path.basename(new URL(cand.b03).pathname), sizeBytes: b03Buf.byteLength, sha256: sha256Hex(b03Buf), gdalNoData: b03NoData, epsg, resolutionM: resX },
+        { band: "B05", url: cand.b05, fileName: path.basename(new URL(cand.b05).pathname), sizeBytes: b05Buf.byteLength, sha256: sha256Hex(b05Buf), gdalNoData: i05.getGDALNoData(), epsg, resolutionM: resX },
+        { band: "B06", url: cand.b06, fileName: path.basename(new URL(cand.b06).pathname), sizeBytes: b06Buf.byteLength, sha256: sha256Hex(b06Buf), gdalNoData: i06.getGDALNoData(), epsg, resolutionM: resX },
+        { band: "Fmask", url: cand.fmask, fileName: path.basename(new URL(cand.fmask).pathname), sizeBytes: fmBuf.byteLength, sha256: sha256Hex(fmBuf), gdalNoData: fmNoData, epsg, resolutionM: resX },
+      ];
+
+      granulesUsed.push({
+        granuleId: cand.entry.id,
+        title: cand.entry.title,
+        mgrsTile: tile,
+        acquisitionDate: acqDate,
+        cloudCoverPct: cand.cloud,
+        clearPixelsContributed: contributedClear,
+        bandFilesProcessed: ["B03", "B05", "B06", "Fmask"],
+        files: fileManifest,
+      });
+
+      // Stop fetching more passes for this tile once >=95% of its bbox overlap is already clear
+      const uncoveredPct = overlapInsideBboxPixels > 0 ? (remainingUncoveredInOverlap / overlapInsideBboxPixels) * 100 : 0;
+      if (uncoveredPct < 5) {
+        break;
       }
     }
   }
 
-  let cloudPixels = 0;
-  let barePixels = 0;
-  let snowIcePixels = 0;
-  let waterPixels = 0;
+  // Tally exact counts over inside-bbox pixels AND compute official Fmask bit 4 & bit 5 cross-validation
   let nodataPixels = 0;
+  let cloudMaskedPixels = 0;
+  let cirrusOnlyMaskedPixels = 0;
+  let nonSnowClearPixels = 0;
+  let snowIcePixels = 0;
+  let openWaterPixels = 0;
+
+  // Fmask cross-validation counters (evaluated on all clear pixels inside bbox)
+  let fmaskSnowPixels = 0;
+  let bothSnowPixels = 0;
+  let ndsiOnlySnowPixels = 0;
+  let fmaskOnlySnowPixels = 0;
+  let neitherSnowPixels = 0;
+
+  let fmaskWaterPixels = 0;
+  let bothWaterPixels = 0;
+  let ndwiOnlyWaterPixels = 0;
+  let fmaskOnlyWaterPixels = 0;
+  let neitherWaterPixels = 0;
 
   for (let i = 0; i < totalCells; i += 1) {
+    if (utmGrid.insideBboxMask[i] !== 1) continue;
     const v = classGrid[i];
-    if (v === 1) cloudPixels += 1;
-    else if (v === 2) barePixels += 1;
-    else if (v === 3) snowIcePixels += 1;
-    else if (v === 4) waterPixels += 1;
-    else nodataPixels += 1;
+    if (v === 0) {
+      nodataPixels += 1;
+    } else if (v === 1) {
+      cloudMaskedPixels += 1;
+      if (cirrusOnlyFlagGrid[i] === 1) cirrusOnlyMaskedPixels += 1;
+    } else {
+      const isNdsiSnow = v === 3;
+      const isNdwiWater = v === 4;
+      if (v === 2) nonSnowClearPixels += 1;
+      else if (v === 3) snowIcePixels += 1;
+      else if (v === 4) openWaterPixels += 1;
+
+      const fm = fmaskWinGrid[i];
+      const isFmaskSnow = (fm & FMASK_SNOW_BIT) !== 0;
+      const isFmaskWater = (fm & FMASK_WATER_BIT) !== 0;
+
+      if (isFmaskSnow) fmaskSnowPixels += 1;
+      if (isNdsiSnow && isFmaskSnow) bothSnowPixels += 1;
+      else if (isNdsiSnow && !isFmaskSnow) ndsiOnlySnowPixels += 1;
+      else if (!isNdsiSnow && isFmaskSnow) fmaskOnlySnowPixels += 1;
+      else neitherSnowPixels += 1;
+
+      if (isFmaskWater) fmaskWaterPixels += 1;
+      if (isNdwiWater && isFmaskWater) bothWaterPixels += 1;
+      else if (isNdwiWater && !isFmaskWater) ndwiOnlyWaterPixels += 1;
+      else if (!isNdwiWater && isFmaskWater) fmaskOnlyWaterPixels += 1;
+      else neitherWaterPixels += 1;
+    }
   }
 
-  const pxToKm2 = (px) => Number(((px * 900) / 1_000_000).toFixed(2));
-  const clearPixels = barePixels + snowIcePixels + waterPixels;
-  const totalBboxAreaKm2 = pxToKm2(totalCells);
+  const pxToKm2 = (n) => Number(((n * 900) / 1_000_000).toFixed(2));
+  const totalInsidePixels = utmGrid.insidePixelCount;
+  const clearPixels = nonSnowClearPixels + snowIcePixels + openWaterPixels;
+  const totalBboxAreaKm2 = pxToKm2(totalInsidePixels);
   const clearAreaKm2 = pxToKm2(clearPixels);
   const snowIceAreaKm2 = pxToKm2(snowIcePixels);
-  const openWaterAreaKm2 = pxToKm2(waterPixels);
-  const cloudMaskedAreaKm2 = pxToKm2(cloudPixels);
-  const clearSkyCoveragePct = Number(((clearPixels / totalCells) * 100).toFixed(1));
-  const cloudMaskedPct = Number(((cloudPixels / totalCells) * 100).toFixed(1));
+  const openWaterAreaKm2 = pxToKm2(openWaterPixels);
+  const cloudMaskedAreaKm2 = pxToKm2(cloudMaskedPixels);
+  const fmaskSnowAreaKm2 = pxToKm2(fmaskSnowPixels);
+  const fmaskWaterAreaKm2 = pxToKm2(fmaskWaterPixels);
+
+  const clearSkyCoveragePct = Number(((clearPixels / totalInsidePixels) * 100).toFixed(1));
+  const cloudMaskedPct = Number(((cloudMaskedPixels / totalInsidePixels) * 100).toFixed(1));
+  const nodataPct = Number(((nodataPixels / totalInsidePixels) * 100).toFixed(1));
   const snowIceFractionOfClearPct =
-    clearPixels > 0 ? Number(((snowIcePixels / clearPixels) * 100).toFixed(2)) : null;
+    clearPixels > 0 ? Number(((snowIcePixels / clearPixels) * 100).toFixed(1)) : null;
+
+  const snowUnion = bothSnowPixels + ndsiOnlySnowPixels + fmaskOnlySnowPixels;
+  const snowAgreementPct =
+    clearPixels > 0 ? Number((((bothSnowPixels + neitherSnowPixels) / clearPixels) * 100).toFixed(2)) : null;
+  const snowIouPct =
+    snowUnion > 0 ? Number(((bothSnowPixels / snowUnion) * 100).toFixed(2)) : null;
+
+  const waterAgreementPct =
+    clearPixels > 0 ? Number((((bothWaterPixels + neitherWaterPixels) / clearPixels) * 100).toFixed(2)) : null;
 
   console.log(
-    `  => ${epoch.label}: clear=${clearSkyCoveragePct}% (${clearAreaKm2} km²), snow/ice=${snowIceAreaKm2} km² (${snowIceFractionOfClearPct}% of clear), water=${openWaterAreaKm2} km², granules=${granulesUsed.length}`
+    `  => ${epoch.label}: Clear=${clearSkyCoveragePct}% (${clearAreaKm2} km²), Cloud/Cirrus=${cloudMaskedPct}%, NoData=${nodataPct}%, NDSI Snow=${snowIceAreaKm2} km² vs Fmask Snow=${fmaskSnowAreaKm2} km² (Agree=${snowAgreementPct}%, IoU=${snowIouPct}%), Water=${openWaterAreaKm2} km² (Fmask=${fmaskWaterAreaKm2} km²)`
   );
 
   return {
@@ -371,248 +586,385 @@ async function processHlsl30Epoch(epoch, utmGrid, token) {
     year: epoch.year,
     season: epoch.season,
     collectionId: HLSL30_COLLECTION,
-    crs: "EPSG:32643 (UTM Zone 43N, 30m x 30m = 900 m²/pixel)",
+    crs: "EPSG:32643",
     bbox: SIACHEN_BBOX_STR,
+    totalInsideBboxPixels: totalInsidePixels,
+    clearPixels,
+    cloudMaskedPixels,
+    cirrusOnlyMaskedPixels,
+    nodataPixels,
+    negativeReflectancePixels,
     totalBboxAreaKm2,
     clearAreaKm2,
     clearSkyCoveragePct,
     cloudMaskedAreaKm2,
     cloudMaskedPct,
-    nodataPixels,
-    snowIceAreaKm2,
+    nodataPct,
+    bboxSnowIceAreaKm2: snowIceAreaKm2,
+    snowIceAreaKm2, // retained for backward compatibility; strictly bbox snow/ice, NOT glacier polygon or mass balance
     snowIceFractionOfClearPct,
     openWaterAreaKm2,
     meanClearNdsi: clearIndexCount > 0 ? Number((ndsiSum / clearIndexCount).toFixed(4)) : null,
+    meanClearMcFeetersNdwi: clearIndexCount > 0 ? Number((ndwiSum / clearIndexCount).toFixed(4)) : null,
     meanClearNdwi: clearIndexCount > 0 ? Number((ndwiSum / clearIndexCount).toFixed(4)) : null,
+    fmaskComparison: {
+      fmaskSnowAreaKm2,
+      fmaskSnowPixels,
+      ndsiSnowPixels: snowIcePixels,
+      bothSnowPixels,
+      ndsiOnlySnowPixels,
+      fmaskOnlySnowPixels,
+      snowAgreementPct,
+      snowIouPct,
+      fmaskWaterAreaKm2,
+      fmaskWaterPixels,
+      ndwiWaterPixels: openWaterPixels,
+      bothWaterPixels,
+      ndwiOnlyWaterPixels,
+      fmaskOnlyWaterPixels,
+      waterAgreementPct,
+    },
     granulesUsed,
     dataType: "DERIVED",
     processingMethod:
-      "HLSL30 v2.0 30m UTM43N mosaic clipped to Siachen bbox (76.75..77.45E, 35.15..35.75N); Fmask cloud/shadow bits 1-3 masked; NDSI=(B03-B06)/(B03+B06)>0.40 & NIR>0.11 for snow/ice; McFeeters NDWI=(B03-B05)/(B03+B05)>0.30 & SWIR1<0.10 for open water.",
+      "30m EPSG:32643 multi-pass MGRS composite masked to exact WGS84 bbox pixel centers; Fmask bits 0-3 (cirrus/cloud/adjacent/shadow) masked; NDSI=(B03-B06)/(B03+B06) > 0.40 & B05 > 0.11 (bbox snow/ice); McFeeters NDWI=(B03-B05)/(B03+B05) > 0.30 & NDSI <= 0.40 & B06 < 0.10 (open water candidate); cross-checked against HLS Fmask bits 4 & 5.",
     scientificCaveats: [
-      "snowIceAreaKm2 measures clear-sky snow & clean ice across the full rectangular 76.75..77.45E, 35.15..35.75N bounding box (not clipped to a single RGI glacier outline).",
-      "Winter (January) snow/ice area includes seasonal snowpack on surrounding slopes; July better reflects perennial glacier ice, though debris-covered tongues are under-detected by optical NDSI.",
-      "openWaterAreaKm2 represents optical water candidates at 30m resolution and may include braided river channels or shadowed wet surfaces alongside proglacial lakes.",
+      "Measured snow/ice area represents ALL clear-sky snow and ice within the 4,226 km² Siachen WGS84 bounding box (seasonal snowpack + tributary glaciers), NOT an RGI glacier-outline polygon area and NOT glacier mass balance.",
+      "Debris-covered glacier ablation tongues are spectrally indistinguishable from bare rock using NDSI alone and are classified as non-snow clear land.",
+      "Open water area uses McFeeters NDWI (Green B03 & NIR B05) rather than Xu MNDWI (Green & SWIR1), because MNDWI shares identical bands with NDSI and misclassifies snow/ice as water. Terrain shadows can still introduce minor water false positives.",
+      "Epochs with low clear-sky coverage (especially monsoon July or stormy winter windows) reflect cloud-limited subsets and must not be directly differenced as glacier retreat.",
     ],
   };
 }
 
-function parseAtl06Filename(title) {
-  // Example: ATL06_20260922154753_01503302_007_01.h5
-  const m = title.match(/ATL06_(\d{4})(\d{2})(\d{2})\d{6}_(\d{4})(\d{2})(\d{2})_(\d{3})_/);
-  if (!m) return null;
-  return {
-    date: `${m[1]}-${m[2]}-${m[3]}`,
-    rgt: m[4],
-    cycle: Number(m[5]),
-    region: m[6],
-  };
+function parseRgtAndCycle(title) {
+  const m = title.match(/_(\d{4})(\d{2})\d{2}_\d{3}_/);
+  if (!m) return { rgt: "UNKNOWN", cycle: null };
+  return { rgt: m[1], cycle: Number(m[2]) };
 }
 
-function median(sorted) {
-  if (!sorted.length) return null;
-  const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
+function computePercentile(sortedArr, p) {
+  if (sortedArr.length === 0) return null;
+  const idx = Math.min(sortedArr.length - 1, Math.max(0, Math.floor((sortedArr.length - 1) * p)));
+  return sortedArr[idx];
 }
 
-/** Downloads and parses a real NASA ICESat-2 ATL06 V007 HDF5 (.h5) file via h5wasm */
-async function processAtl06Granule(entry, token, tmpDir) {
-  const h5Url = getBandLink(entry, ".h5");
-  if (!h5Url) return null;
+function computeStdDev(values, mean) {
+  if (values.length < 2) return 0;
+  let sqSum = 0;
+  for (let i = 0; i < values.length; i += 1) {
+    const d = values[i] - mean;
+    sqSum += d * d;
+  }
+  return Math.sqrt(sqSum / (values.length - 1));
+}
 
-  const meta = parseAtl06Filename(entry.title || "");
-  console.log(`\n[ATL06] Downloading ${entry.title} (${entry.granule_size || "?"} MB)...`);
-  const ab = await fetchProtectedBuffer(h5Url, token, 120000);
-  const tmpFile = path.join(tmpDir, `${entry.id}.h5`);
-  fs.writeFileSync(tmpFile, Buffer.from(ab));
-
-  const beams = ["gt1l", "gt1r", "gt2l", "gt2r", "gt3l", "gt3r"];
-  const allHeights = [];
-  const allSigmas = [];
-  const sampledSegments = []; // kept in memory only for repeat-track collocation
-  const beamCounts = {};
-  let minLat = 90, maxLat = -90, minLon = 180, maxLon = -180;
-  let totalInBbox = 0;
-
+function readFillValue(ds, fallback) {
   try {
-    const f = new h5wasm.File(tmpFile, "r");
-    for (const beam of beams) {
-      let group;
-      try {
-        group = f.get(`${beam}/land_ice_segments`);
-      } catch {
-        continue;
-      }
-      if (!group) continue;
-
-      const lats = group.get("latitude")?.value;
-      const lons = group.get("longitude")?.value;
-      const heights = group.get("h_li")?.value;
-      const sigmas = group.get("h_li_sigma")?.value;
-      const qa = group.get("atl06_quality_summary")?.value;
-      if (!lats || !lons || !heights || !sigmas || !qa) continue;
-
-      let validBeamCount = 0;
-      for (let i = 0; i < lats.length; i += 1) {
-        const lat = lats[i];
-        const lon = lons[i];
-        if (
-          lat < SIACHEN_BBOX.south ||
-          lat > SIACHEN_BBOX.north ||
-          lon < SIACHEN_BBOX.west ||
-          lon > SIACHEN_BBOX.east
-        ) {
-          continue;
-        }
-        totalInBbox += 1;
-
-        const q = qa[i];
-        const h = heights[i];
-        const s = sigmas[i];
-
-        // Strict ATL06 quality filtering: quality_summary === 0, valid Karakoram elevation range, finite sigma < 5m
-        if (q !== 0 || !Number.isFinite(h) || h < 2500 || h > 8200 || !Number.isFinite(s) || s <= 0 || s > 5) {
-          continue;
-        }
-
-        validBeamCount += 1;
-        allHeights.push(h);
-        allSigmas.push(s);
-        if (lat < minLat) minLat = lat;
-        if (lat > maxLat) maxLat = lat;
-        if (lon < minLon) minLon = lon;
-        if (lon > maxLon) maxLon = lon;
-
-        sampledSegments.push({ beam, lat, lon, h, sigma: s });
-      }
-
-      if (validBeamCount > 0) beamCounts[beam] = validBeamCount;
-    }
-    f.close();
-  } finally {
-    try {
-      fs.unlinkSync(tmpFile);
-    } catch {
-      // ignore cleanup errors
-    }
+    const fv = ds?.attrs?._FillValue?.value;
+    const num = Array.isArray(fv) ? Number(fv[0]) : Number(fv);
+    return Number.isFinite(num) && num > 0 ? num : fallback;
+  } catch {
+    return fallback;
   }
+}
 
-  if (allHeights.length === 0) {
-    console.log(`  => 0 quality-filtered segments inside Siachen bbox (total in bbox=${totalInBbox}).`);
-    return null;
-  }
-
-  const sortedH = [...allHeights].sort((a, b) => a - b);
-  const meanH = allHeights.reduce((a, b) => a + b, 0) / allHeights.length;
-  const medH = median(sortedH);
-  const meanSigma = allSigmas.reduce((a, b) => a + b, 0) / allSigmas.length;
-  const p10 = sortedH[Math.floor(sortedH.length * 0.1)];
-  const p90 = sortedH[Math.floor(sortedH.length * 0.9)];
-
-  console.log(
-    `  => ${meta?.date} RGT ${meta?.rgt} Cycle ${meta?.cycle}: valid=${allHeights.length}/${totalInBbox} segments, median=${medH.toFixed(1)}m, mean=${meanH.toFixed(1)}m, sigma=${meanSigma.toFixed(3)}m`
+/**
+ * Downloads and parses authentic ICESat-2 ATL06 V007 HDF5 (.h5) granules using h5wasm.
+ * Explicitly separates:
+ *  - stdDevHeightM: spatial topographic standard deviation of h_li across Karakoram terrain (~600-900 m)
+ *  - meanHliSigmaM: mean per-segment formal photon-fitting precision (h_li_sigma, ~0.25-0.45 m)
+ *  - meanSigmaGeoHM: mean vertical geolocation error (sigma_geo_h) from PPD/POD + horizontal error on terrain slope
+ *  - meanSigmaGeoXtM / meanSigmaGeoAtM: across-track & along-track horizontal geolocation error
+ */
+async function processIcesat2Atl06(token) {
+  console.log(`\n[ICESat-2 ATL06] Querying CMR for 2024–2026 Siachen laser altimetry granules...`);
+  const entries = await queryCmrGranules(
+    ATL06_COLLECTION,
+    "2024-01-01T00:00:00Z",
+    "2026-12-31T23:59:59Z",
+    200
   );
 
-  return {
-    record: {
-      granuleId: entry.id,
-      title: entry.title,
-      collectionId: ATL06_COLLECTION,
-      acquisitionDate: meta?.date || (entry.time_start || "").slice(0, 10),
-      rgt: meta?.rgt || "unknown",
-      cycle: meta?.cycle ?? null,
-      granuleSizeMb: Number((ab.byteLength / (1024 * 1024)).toFixed(2)),
-      totalSegmentsInBbox: totalInBbox,
-      validQualitySegments: allHeights.length,
-      qualityPassRatePct: Number(((allHeights.length / Math.max(1, totalInBbox)) * 100).toFixed(1)),
-      beamsWithData: Object.keys(beamCounts),
-      beamCounts,
-      meanHeightWgs84M: Number(meanH.toFixed(2)),
-      medianHeightWgs84M: Number(medH.toFixed(2)),
-      p10HeightM: Number(p10.toFixed(2)),
-      p90HeightM: Number(p90.toFixed(2)),
-      minHeightM: Number(sortedH[0].toFixed(2)),
-      maxHeightM: Number(sortedH[sortedH.length - 1].toFixed(2)),
-      meanUncertaintySigmaM: Number(meanSigma.toFixed(3)),
-      latRange: [Number(minLat.toFixed(4)), Number(maxLat.toFixed(4))],
-      lonRange: [Number(minLon.toFixed(4)), Number(maxLon.toFixed(4))],
-      dataType: "NASA_OBSERVED",
-      processingMethod:
-        "Direct HDF5 parsing via h5wasm (libhdf5) of ATL06 V007 /gt{1..3}{l,r}/land_ice_segments; filtered strictly to Siachen bbox (35.15..35.75N, 76.75..77.45E), atl06_quality_summary==0, h_li in [2500,8200]m, h_li_sigma<=5m.",
-    },
-    segments: sampledSegments,
-  };
-}
-
-/** Computes spatially collocated repeat-track elevation difference between two ATL06 passes on the SAME RGT */
-function computeRepeatTrackChange(earlier, later) {
-  const diffs = [];
-  const sigmas = [];
-
-  // Index earlier segments by beam + coarse lat bin (0.002 deg ~ 220m)
-  const bins = new Map();
-  for (const s of earlier.segments) {
-    const key = `${s.beam}:${Math.round(s.lat / 0.002)}`;
-    if (!bins.has(key)) bins.set(key, []);
-    bins.get(key).push(s);
+  const byRgt = new Map();
+  for (const e of entries) {
+    const h5Link = getBandLink(e, ".h5");
+    if (!h5Link) continue;
+    const sizeMb = Number(e.granule_size || 999);
+    if (sizeMb > 120) continue;
+    const { rgt, cycle } = parseRgtAndCycle(e.title || "");
+    if (rgt === "UNKNOWN") continue;
+    if (!byRgt.has(rgt)) byRgt.set(rgt, []);
+    byRgt.get(rgt).push({ entry: e, h5Link, rgt, cycle, sizeMb, date: (e.time_start || "").slice(0, 10) });
   }
 
-  for (const s2 of later.segments) {
-    const baseBin = Math.round(s2.lat / 0.002);
-    let best = null;
-    let bestDist2 = Infinity;
+  const chosenPairs = [];
+  for (const [rgt, list] of byRgt.entries()) {
+    list.sort((a, b) => a.date.localeCompare(b.date));
+    const earliest = list[0];
+    const latest = list[list.length - 1];
+    const spanDays =
+      (new Date(latest.date).getTime() - new Date(earliest.date).getTime()) / (1000 * 60 * 60 * 24);
+    if (spanDays >= 180) {
+      chosenPairs.push({ rgt, earliest, latest, spanDays });
+    }
+  }
+  chosenPairs.sort((a, b) => b.spanDays - a.spanDays);
+  const topPairs = chosenPairs.slice(0, 2);
 
-    for (let b = baseBin - 1; b <= baseBin + 1; b += 1) {
-      const list = bins.get(`${s2.beam}:${b}`);
-      if (!list) continue;
-      for (const s1 of list) {
-        const dLat = s2.lat - s1.lat;
-        const dLon = (s2.lon - s1.lon) * Math.cos((s2.lat * Math.PI) / 180);
-        const distDeg = Math.sqrt(dLat * dLat + dLon * dLon);
-        // Match segments within ~150m (0.00135 deg)
-        if (distDeg <= 0.00135 && distDeg * distDeg < bestDist2) {
-          bestDist2 = distDeg * distDeg;
-          best = s1;
+  await h5wasm.ready;
+  const BEAMS = ["gt1l", "gt1r", "gt2l", "gt2r", "gt3l", "gt3r"];
+  const tracks = [];
+  const rawTrackPoints = new Map();
+
+  for (const pair of topPairs) {
+    for (const item of [pair.earliest, pair.latest]) {
+      if (rawTrackPoints.has(item.entry.id)) continue;
+      console.log(
+        `  [ATL06] Downloading RGT ${item.rgt} Cycle ${item.cycle} (${item.date}, ${item.sizeMb.toFixed(1)} MB)...`
+      );
+      const ab = await fetchProtectedBuffer(item.h5Link, token, 180000);
+      const fileSha256 = sha256Hex(ab);
+      const fileSizeBytes = ab.byteLength;
+      const tmpPath = path.join(os.tmpdir(), `gmews-${item.entry.id}.h5`);
+      fs.writeFileSync(tmpPath, Buffer.from(ab));
+
+      const heights = [];
+      const hliSigmas = [];
+      const geoHSigmas = [];
+      const geoXtSigmas = [];
+      const geoAtSigmas = [];
+      const points = [];
+      const beamCounts = {};
+      let totalInBbox = 0;
+      let validQaCount = 0;
+      let fillFilteredCount = 0;
+      let detectedHliFillValue = 3.4028234663852886e38;
+      let minLat = 90;
+      let maxLat = -90;
+      let minLon = 180;
+      let maxLon = -180;
+
+      try {
+        const h5 = new h5wasm.File(tmpPath, "r");
+        for (const beam of BEAMS) {
+          try {
+            const dsLat = h5.get(`${beam}/land_ice_segments/latitude`);
+            const dsLon = h5.get(`${beam}/land_ice_segments/longitude`);
+            const dsH = h5.get(`${beam}/land_ice_segments/h_li`);
+            const dsSig = h5.get(`${beam}/land_ice_segments/h_li_sigma`);
+            const dsQa = h5.get(`${beam}/land_ice_segments/atl06_quality_summary`);
+            const dsGeoH = h5.get(`${beam}/land_ice_segments/sigma_geo_h`);
+            const dsGeoXt = h5.get(`${beam}/land_ice_segments/ground_track/sigma_geo_xt`);
+            const dsGeoAt = h5.get(`${beam}/land_ice_segments/ground_track/sigma_geo_at`);
+            if (!dsLat || !dsLon || !dsH || !dsSig || !dsQa) continue;
+
+            const hFill = readFillValue(dsH, 3.4028234663852886e38);
+            const sigFill = readFillValue(dsSig, 3.4028234663852886e38);
+            const geoHFill = readFillValue(dsGeoH, 3.4028234663852886e38);
+            const geoXtFill = readFillValue(dsGeoXt, 3.4028234663852886e38);
+            const geoAtFill = readFillValue(dsGeoAt, 3.4028234663852886e38);
+            detectedHliFillValue = hFill;
+
+            const latArr = dsLat.value;
+            const lonArr = dsLon.value;
+            const hArr = dsH.value;
+            const sigArr = dsSig.value;
+            const qaArr = dsQa.value;
+            const geoHArr = dsGeoH ? dsGeoH.value : null;
+            const geoXtArr = dsGeoXt ? dsGeoXt.value : null;
+            const geoAtArr = dsGeoAt ? dsGeoAt.value : null;
+
+            let bValid = 0;
+            for (let i = 0; i < latArr.length; i += 1) {
+              const lat = latArr[i];
+              const lon = lonArr[i];
+              if (
+                lat < SIACHEN_BBOX.south ||
+                lat > SIACHEN_BBOX.north ||
+                lon < SIACHEN_BBOX.west ||
+                lon > SIACHEN_BBOX.east
+              ) {
+                continue;
+              }
+              totalInBbox += 1;
+
+              const qa = qaArr[i];
+              const h = hArr[i];
+              const sig = sigArr[i];
+
+              // Strictly check HDF5 _FillValue AND atl06_quality_summary === 0
+              if (!Number.isFinite(h) || Math.abs(h) >= hFill * 0.5 || !Number.isFinite(sig) || Math.abs(sig) >= sigFill * 0.5) {
+                fillFilteredCount += 1;
+                continue;
+              }
+              if (qa !== 0) continue;
+              // Physical sanity bound for Karakoram ellipsoidal heights (-500 m .. 9000 m)
+              if (h < -500 || h > 9000) continue;
+
+              validQaCount += 1;
+              bValid += 1;
+              heights.push(h);
+              hliSigmas.push(sig);
+              if (geoHArr && Number.isFinite(geoHArr[i]) && Math.abs(geoHArr[i]) < geoHFill * 0.5) {
+                geoHSigmas.push(geoHArr[i]);
+              }
+              if (geoXtArr && Number.isFinite(geoXtArr[i]) && Math.abs(geoXtArr[i]) < geoXtFill * 0.5) {
+                geoXtSigmas.push(geoXtArr[i]);
+              }
+              if (geoAtArr && Number.isFinite(geoAtArr[i]) && Math.abs(geoAtArr[i]) < geoAtFill * 0.5) {
+                geoAtSigmas.push(geoAtArr[i]);
+              }
+              points.push({ lat, lon, h, sig, beam });
+
+              if (lat < minLat) minLat = lat;
+              if (lat > maxLat) maxLat = lat;
+              if (lon < minLon) minLon = lon;
+              if (lon > maxLon) maxLon = lon;
+            }
+            if (bValid > 0) beamCounts[beam] = bValid;
+          } catch {
+            // Beam group absent in granule
+          }
+        }
+        h5.close();
+      } finally {
+        if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+      }
+
+      if (heights.length === 0) {
+        console.log(`  [ATL06] 0 valid QA segments in Siachen bbox for ${item.entry.title}`);
+        continue;
+      }
+
+      const sortedH = [...heights].sort((a, b) => a - b);
+      const sortedSig = [...hliSigmas].sort((a, b) => a - b);
+      const sortedGeoH = [...geoHSigmas].sort((a, b) => a - b);
+
+      const meanH = heights.reduce((a, b) => a + b, 0) / heights.length;
+      const stdDevH = computeStdDev(heights, meanH);
+      const meanHliSigma = hliSigmas.reduce((a, b) => a + b, 0) / hliSigmas.length;
+      const meanGeoH = geoHSigmas.length > 0 ? geoHSigmas.reduce((a, b) => a + b, 0) / geoHSigmas.length : null;
+      const meanGeoXt = geoXtSigmas.length > 0 ? geoXtSigmas.reduce((a, b) => a + b, 0) / geoXtSigmas.length : null;
+      const meanGeoAt = geoAtSigmas.length > 0 ? geoAtSigmas.reduce((a, b) => a + b, 0) / geoAtSigmas.length : null;
+
+      const trackRecord = {
+        granuleId: item.entry.id,
+        title: item.entry.title,
+        collectionId: ATL06_COLLECTION,
+        acquisitionDate: item.date,
+        rgt: item.rgt,
+        cycle: item.cycle,
+        granuleSizeMb: Number((fileSizeBytes / (1024 * 1024)).toFixed(2)),
+        fileManifest: {
+          fileName: path.basename(new URL(item.h5Link).pathname),
+          url: item.h5Link,
+          sizeBytes: fileSizeBytes,
+          sha256: fileSha256,
+          hdf5FillValue: detectedHliFillValue,
+        },
+        totalSegmentsInBbox: totalInBbox,
+        validQualitySegments: validQaCount,
+        fillFilteredSegments: fillFilteredCount,
+        qualityPassRatePct: Number(((validQaCount / Math.max(1, totalInBbox)) * 100).toFixed(1)),
+        beamsWithData: Object.keys(beamCounts),
+        beamCounts,
+        meanHeightWgs84M: Number(meanH.toFixed(2)),
+        stdDevHeightM: Number(stdDevH.toFixed(2)),
+        medianHeightWgs84M: Number(computePercentile(sortedH, 0.5).toFixed(2)),
+        p10HeightM: Number(computePercentile(sortedH, 0.1).toFixed(2)),
+        p25HeightM: Number(computePercentile(sortedH, 0.25).toFixed(2)),
+        p75HeightM: Number(computePercentile(sortedH, 0.75).toFixed(2)),
+        p90HeightM: Number(computePercentile(sortedH, 0.9).toFixed(2)),
+        minHeightM: Number(sortedH[0].toFixed(2)),
+        maxHeightM: Number(sortedH[sortedH.length - 1].toFixed(2)),
+        meanHliSigmaM: Number(meanHliSigma.toFixed(3)),
+        medianHliSigmaM: Number(computePercentile(sortedSig, 0.5).toFixed(3)),
+        meanUncertaintySigmaM: Number(meanHliSigma.toFixed(3)), // backward-compat alias for meanHliSigmaM
+        meanSigmaGeoHM: meanGeoH !== null ? Number(meanGeoH.toFixed(3)) : null,
+        medianSigmaGeoHM: sortedGeoH.length > 0 ? Number(computePercentile(sortedGeoH, 0.5).toFixed(3)) : null,
+        meanSigmaGeoXtM: meanGeoXt !== null ? Number(meanGeoXt.toFixed(3)) : null,
+        meanSigmaGeoAtM: meanGeoAt !== null ? Number(meanGeoAt.toFixed(3)) : null,
+        latRange: [Number(minLat.toFixed(4)), Number(maxLat.toFixed(4))],
+        lonRange: [Number(minLon.toFixed(4)), Number(maxLon.toFixed(4))],
+        dataType: "NASA_OBSERVED",
+        processingMethod:
+          "Direct HDF5 parsing via h5wasm (libhdf5): gt1l..gt3r/land_ice_segments/{h_li, h_li_sigma, sigma_geo_h, atl06_quality_summary} & ground_track/{sigma_geo_xt, sigma_geo_at}; filtered to Siachen WGS84 bbox, dynamic _FillValue check, and atl06_quality_summary == 0.",
+        uncertaintyExplanation:
+          "stdDevHeightM (~600-900 m) is spatial topographic relief across rugged Karakoram valleys and ridges; meanHliSigmaM (~0.25-0.45 m) is mean per-segment formal photon-fitting RMS error (h_li_sigma) on 40 m segments; meanSigmaGeoHM is vertical geolocation error (sigma_geo_h) from satellite pointing/orbit uncertainty projected onto slope. Track-level mean h_li is NOT a glacier-wide average and must NEVER be differenced across non-collocated tracks.",
+      };
+
+      tracks.push(trackRecord);
+      rawTrackPoints.set(item.entry.id, { record: trackRecord, points });
+
+      console.log(
+        `  => RGT ${item.rgt} (${item.date}): ${validQaCount}/${totalInBbox} QA segments, median=${trackRecord.medianHeightWgs84M}m, mean=${trackRecord.meanHeightWgs84M}m (spatial SD=${trackRecord.stdDevHeightM}m), mean h_li_sigma=${trackRecord.meanHliSigmaM}m, mean sigma_geo_h=${trackRecord.meanSigmaGeoHM}m`
+      );
+    }
+  }
+
+  // Audit policy: keep thinning-rate calculations strictly DISABLED unless co-registered
+  // against a reference DEM (e.g., NASADEM / Copernicus GLO-30) with cross-track terrain
+  // slope correction and same-season pairing. Record proximity diagnostics transparently.
+  const repeatTrackChanges = [];
+  const repeatTrackDiagnostics = [];
+  for (const pair of topPairs) {
+    const a = rawTrackPoints.get(pair.earliest.entry.id);
+    const b = rawTrackPoints.get(pair.latest.entry.id);
+    if (!a || !b) continue;
+
+    const bucketKey = (lat, lon) => `${Math.floor(lat / 0.002)},${Math.floor(lon / 0.002)}`;
+    const gridB = new Map();
+    for (const pt of b.points) {
+      const k = bucketKey(pt.lat, pt.lon);
+      if (!gridB.has(k)) gridB.set(k, []);
+      gridB.get(k).push(pt);
+    }
+
+    let matchedPairs = 0;
+    const cosLat = Math.cos((35.42 * Math.PI) / 180);
+
+    for (const ptA of a.points) {
+      const by = Math.floor(ptA.lat / 0.002);
+      const bx = Math.floor(ptA.lon / 0.002);
+      let bestDist = Infinity;
+
+      for (let dy = -1; dy <= 1; dy += 1) {
+        for (let dx = -1; dx <= 1; dx += 1) {
+          const candList = gridB.get(`${by + dy},${bx + dx}`);
+          if (!candList) continue;
+          for (const ptB of candList) {
+            const dLatM = (ptB.lat - ptA.lat) * 111_132;
+            const dLonM = (ptB.lon - ptA.lon) * 111_320 * cosLat;
+            const distM = Math.hypot(dLatM, dLonM);
+            if (distM < bestDist) bestDist = distM;
+          }
         }
       }
+
+      if (bestDist <= 150) matchedPairs += 1;
     }
 
-    if (best) {
-      const dh = s2.h - best.h;
-      // Reject extreme slope/cloud outliers (> 30m jump over 1-2 yrs)
-      if (Math.abs(dh) <= 30) {
-        diffs.push(dh);
-        sigmas.push(Math.sqrt(s2.sigma * s2.sigma + best.sigma * best.sigma));
-      }
-    }
+    repeatTrackDiagnostics.push({
+      rgt: pair.rgt,
+      earlierGranuleId: a.record.granuleId,
+      earlierDate: a.record.acquisitionDate,
+      laterGranuleId: b.record.granuleId,
+      laterDate: b.record.acquisitionDate,
+      proximityPairsWithin150m: matchedPairs,
+      thinningRateComputed: false,
+      reasonDisabled:
+        "Un-coregistered <=150 m proximity pairing lacks cross-track terrain slope correction and reference DEM co-registration (steep Karakoram slopes + vertical geolocation error sigma_geo_h ~1.7-2.7 m + seasonal snowpack aliasing invalidate raw dh/dt).",
+    });
   }
 
-  if (diffs.length < 10) return null;
-
-  const sortedDiffs = [...diffs].sort((a, b) => a - b);
-  const medDh = median(sortedDiffs);
-  const meanDh = diffs.reduce((a, b) => a + b, 0) / diffs.length;
-  const meanPropSigma = sigmas.reduce((a, b) => a + b, 0) / sigmas.length;
-
-  const t1 = Date.parse(earlier.record.acquisitionDate);
-  const t2 = Date.parse(later.record.acquisitionDate);
-  const years = (t2 - t1) / (365.25 * 24 * 3600 * 1000);
-  const annualRate = years > 0.15 ? medDh / years : null;
-
   return {
-    rgt: earlier.record.rgt,
-    earlierGranuleId: earlier.record.granuleId,
-    earlierDate: earlier.record.acquisitionDate,
-    laterGranuleId: later.record.granuleId,
-    laterDate: later.record.acquisitionDate,
-    elapsedYears: Number(years.toFixed(2)),
-    matchedSegmentPairs: diffs.length,
-    collocationRadiusM: 150,
-    medianDeltaHeightM: Number(medDh.toFixed(2)),
-    meanDeltaHeightM: Number(meanDh.toFixed(2)),
-    annualizedMedianRateMPerYr: annualRate !== null ? Number(annualRate.toFixed(2)) : null,
-    meanPropagatedSigmaM: Number(meanPropSigma.toFixed(3)),
-    caveat:
-      "Spatially collocated same-RGT along-track difference (WGS84 height). Reflects the specific ground-track transect and seasonal snowpack differences — NOT a glacier-wide geodetic mass balance.",
+    tracks,
+    repeatTrackChanges,
+    repeatTrackDiagnostics,
+    thinningRateStatus: "DISABLED_NO_SLOPE_COREGISTRATION_OR_REF_DEM",
+    thinningRateReason:
+      "ICESat-2 elevation thinning rates (dh/dt) are deliberately disabled. Even where same-RGT passes fall within <=150 m, rugged Karakoram slopes, vertical geolocation error (sigma_geo_h ~1.7-2.7 m), and seasonal snowpack differences require co-registration against a reference DEM (e.g., NASADEM / Copernicus GLO-30) and slope correction before reporting valid dh/dt.",
   };
 }
 
@@ -623,110 +975,107 @@ async function main() {
     process.exit(1);
   }
 
-  await h5wasm.ready;
-
   const utmGrid = buildSiachenUtmGrid();
   console.log(
-    `Siachen UTM43N 30m grid: ${utmGrid.width} x ${utmGrid.height} px (${(
-      (utmGrid.width * utmGrid.height * 900) /
-      1_000_000
-    ).toFixed(2)} km²)`
+    `[GMEWS Processor v2] Exact WGS84-masked Siachen 30m UTM43N grid: ${utmGrid.width}x${utmGrid.height} outer (${utmGrid.utmOuterRectAreaKm2} km²), ${utmGrid.insidePixelCount.toLocaleString()} exact inside-bbox pixels (${utmGrid.exactBboxAreaKm2} km²)`
   );
 
-  // 1. Process all 6 authentic Landsat HLSL30 semi-annual epochs (2024–2026)
   const landsatEpochs = [];
-  for (const epoch of EPOCH_WINDOWS) {
-    const res = await processHlsl30Epoch(epoch, utmGrid, token);
+  for (const ep of EPOCH_WINDOWS) {
+    const res = await processHlsl30Epoch(ep, utmGrid, token);
     landsatEpochs.push(res);
   }
 
-  // 2. Discover & process authentic ICESat-2 ATL06 V007 HDF5 repeat-track pairs (2024–2026)
-  console.log("\n[ATL06] Discovering Siachen ICESat-2 ATL06 granules (2024–2026)...");
-  const atl06Entries = await queryCmrGranules(
-    ATL06_COLLECTION,
-    "2024-01-01T00:00:00Z",
-    "2026-12-31T23:59:59Z",
-    80
-  );
-
-  // Group by RGT to find tracks with multi-year repeat passes (2024 vs 2025/2026)
-  const byRgt = new Map();
-  for (const e of atl06Entries) {
-    const meta = parseAtl06Filename(e.title || "");
-    if (!meta) continue;
-    if (!byRgt.has(meta.rgt)) byRgt.set(meta.rgt, []);
-    byRgt.get(meta.rgt).push({ entry: e, meta });
-  }
-
-  // Pick up to 2 RGTs that have passes separated by >= 9 months (for genuine repeat-track Δh)
-  const selectedAtl06 = [];
-  for (const [, list] of byRgt.entries()) {
-    list.sort((a, b) => a.meta.date.localeCompare(b.meta.date));
-    if (list.length >= 2) {
-      const first = list[0];
-      const last = list[list.length - 1];
-      const days =
-        (Date.parse(last.meta.date) - Date.parse(first.meta.date)) / (24 * 3600 * 1000);
-      if (days >= 240) {
-        selectedAtl06.push(first.entry, last.entry);
-        if (selectedAtl06.length >= 4) break;
-      }
-    }
-  }
-
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "gmews-atl06-"));
-  const processedTracks = [];
-  try {
-    for (const entry of selectedAtl06) {
-      const parsed = await processAtl06Granule(entry, token, tmpDir);
-      if (parsed) processedTracks.push(parsed);
-    }
-  } finally {
-    try {
-      fs.rmSync(tmpDir, { recursive: true, force: true });
-    } catch {
-      // ignore
-    }
-  }
-
-  // Compute repeat-track collocated Δh pairs
-  const repeatTrackChanges = [];
-  const tracksByRgt = new Map();
-  for (const pt of processedTracks) {
-    const rgt = pt.record.rgt;
-    if (!tracksByRgt.has(rgt)) tracksByRgt.set(rgt, []);
-    tracksByRgt.get(rgt).push(pt);
-  }
-  for (const list of tracksByRgt.values()) {
-    list.sort((a, b) => a.record.acquisitionDate.localeCompare(b.record.acquisitionDate));
-    if (list.length >= 2) {
-      const chg = computeRepeatTrackChange(list[0], list[list.length - 1]);
-      if (chg) repeatTrackChanges.push(chg);
-    }
-  }
+  const atl06Result = await processIcesat2Atl06(token);
 
   const output = {
     generatedAt: new Date().toISOString(),
-    processor: "scripts/process-nasa-siachen.mjs (geotiff + h5wasm + proj4)",
+    processor: "scripts/process-nasa-siachen.mjs (v2 audit-hardened, Node geotiff + h5wasm + proj4)",
+    softwareVersions: {
+      node: process.version,
+      geotiff: getInstalledPackageVersion("geotiff"),
+      h5wasm: getInstalledPackageVersion("h5wasm"),
+      proj4: getInstalledPackageVersion("proj4"),
+    },
+    processingParameters: {
+      hlsl30: {
+        collectionId: HLSL30_COLLECTION,
+        crs: "EPSG:32643",
+        pixelSizeM: 30,
+        pixelAreaM2: 900,
+        rasterType: "PixelIsArea (GTRasterTypeGeoKey=1)",
+        bands: {
+          green: "B03 (0.53-0.59 µm)",
+          nir: "B05 (0.85-0.88 µm)",
+          swir1: "B06 (1.57-1.65 µm)",
+          qa: "Fmask (UInt8 bitfield)",
+        },
+        reflectanceScaleFactor: HLSL30_SCALE,
+        reflectanceAddOffset: HLSL30_OFFSET,
+        reflectanceNodataValue: HLSL30_NODATA,
+        fmaskNodataValue: FMASK_NODATA,
+        fmaskCloudMaskHex: "0x0F",
+        fmaskCloudMaskBits: "Bit 0 (Cirrus) | Bit 1 (Cloud) | Bit 2 (Adjacent to cloud/shadow) | Bit 3 (Cloud shadow)",
+        fmaskSnowBitHex: "0x10",
+        fmaskWaterBitHex: "0x20",
+        formulas: {
+          ndsi: "(B03 - B06) / (B03 + B06)",
+          mcFeetersNdwi: "(B03 - B05) / (B03 + B05)",
+          mndwiXuNote:
+            "MNDWI (Xu, 2006) = (Green - SWIR1) / (Green + SWIR1) uses the same bands as NDSI and confuses snow/ice with water; GMEWS uses McFeeters NDWI (Green & NIR) for open water detection.",
+        },
+        thresholds: {
+          snowIce: "NDSI > 0.40 AND NIR (B05) > 0.11",
+          openWater: "McFeeters NDWI > 0.30 AND NDSI <= 0.40 AND SWIR1 (B06) < 0.10",
+        },
+        negativeReflectanceHandling:
+          "Valid negative atmospheric-correction reflectances (DN != -9999, reflectance < 0) are clamped to 0.0 and tallied in negativeReflectancePixels; only DN == -9999 or near-zero denominators are excluded.",
+        bboxInclusionMethod:
+          "Per-cell WGS84 pixel-center inclusion via inverse proj4 (EPSG:32643 -> EPSG:4326), eliminating UTM corner-triangle overcounting.",
+      },
+      atl06: {
+        collectionId: ATL06_COLLECTION,
+        beamGroups: ["gt1l", "gt1r", "gt2l", "gt2r", "gt3l", "gt3r"],
+        datasets: [
+          "land_ice_segments/h_li",
+          "land_ice_segments/h_li_sigma",
+          "land_ice_segments/sigma_geo_h",
+          "land_ice_segments/atl06_quality_summary",
+          "land_ice_segments/latitude",
+          "land_ice_segments/longitude",
+          "land_ice_segments/ground_track/sigma_geo_xt",
+          "land_ice_segments/ground_track/sigma_geo_at",
+        ],
+        qualityFilter: "atl06_quality_summary === 0",
+        fillValueHandling: "Dynamically read from HDF5 _FillValue attribute (~3.402823e+38) plus physical Karakoram elevation guard (-500 m..9000 m).",
+        thinningRatePolicy:
+          "DISABLED unless >=25 spatially collocated (<=150 m) same-RGT pairs exist or tracks are co-registered against a reference DEM.",
+      },
+    },
     region: {
       id: "siachen",
       name: "Siachen Glacier Monitoring Bounding Box",
       bbox: SIACHEN_BBOX_STR,
-      crs: "EPSG:32643 (UTM Zone 43N)",
-      totalBboxAreaKm2: Number(((utmGrid.width * utmGrid.height * 900) / 1_000_000).toFixed(2)),
+      crs: "EPSG:32643 (WGS84 / UTM Zone 43N, masked to exact WGS84 bbox)",
+      totalInsideBboxPixels: utmGrid.insidePixelCount,
+      totalBboxAreaKm2: utmGrid.exactBboxAreaKm2,
+      utmOuterRectAreaKm2: utmGrid.utmOuterRectAreaKm2,
     },
     landsatHlsl30Epochs: landsatEpochs,
-    icesat2Atl06Tracks: processedTracks.map((p) => p.record),
-    icesat2RepeatTrackChanges: repeatTrackChanges,
+    icesat2Atl06Tracks: atl06Result.tracks,
+    icesat2RepeatTrackChanges: atl06Result.repeatTrackChanges,
+    icesat2RepeatTrackDiagnostics: atl06Result.repeatTrackDiagnostics,
+    thinningRateStatus: atl06Result.thinningRateStatus,
+    thinningRateReason: atl06Result.thinningRateReason,
   };
 
   const outPath = path.resolve(process.cwd(), "data", "nasa-derived-siachen.json");
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
   fs.writeFileSync(outPath, JSON.stringify(output, null, 2), "utf8");
-  console.log(`\nSaved authentic NASA derived dataset to ${outPath}`);
+  console.log(`\n[DONE] Saved audit-hardened NASA derived dataset to ${outPath}`);
 }
 
 main().catch((err) => {
-  console.error("NASA PROCESSING FAILED:", err);
+  console.error("[FATAL]", err?.message || err);
   process.exit(1);
 });

@@ -15,8 +15,8 @@ export function PitchDeckSection() {
             Glacier Monitoring &amp; Early Warning System <span className="text-sky-400">(GMEWS)</span>
           </h1>
           <p className="text-lg md:text-xl text-slate-300 max-w-3xl leading-relaxed">
-            Continuous Earth Observation and predictive Glacial Lake Outburst Flood (GLOF) intelligence
-            safeguarding mountain basins, critical military outposts, and downstream populations.
+            Periodic NASA Earth Observation intelligence and experimental Glacial Lake Outburst Flood (GLOF)
+            scenario modeling supporting mountain basin monitoring and specialist verification.
           </p>
           <div className="flex flex-wrap gap-3 pt-2">
             <span className="px-3 py-1 rounded-lg bg-slate-800/80 border border-slate-700/80 text-xs text-slate-300 font-mono">
@@ -90,26 +90,26 @@ export function PitchDeckSection() {
           <span className="text-xs font-mono text-sky-400 uppercase">Unified Cryosphere Intelligence</span>
         </div>
         <p className="text-slate-300 leading-relaxed text-sm md:text-base">
-          GMEWS is a unified Earth Observation and GLOF modeling platform that merges multi-frequency Synthetic Aperture Radar (SAR),
-          ICESat-2 photon altimetry, and optical multi-spectral satellite passes into automated risk classification and dynamic flood routing simulations.
+          GMEWS is an Earth Observation and experimental GLOF scenario platform combining NASA HLSL30 v2.0 (Landsat 8/9 optical surface reflectance),
+          ICESat-2 ATL06/ATL08 laser altimetry, and MODIS snow-cover metadata into transparent 4-tier provisional risk assessment and 1D flood routing sensitivity analysis.
         </p>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="p-4 rounded-lg bg-slate-950/60 border border-sky-500/20 space-y-2">
             <div className="flex items-center gap-2 text-sky-400 font-semibold text-sm">
               <span className="material-symbols-outlined text-[18px]">satellite</span>
-              Multi-Mission EO Ingestion
+              Multi-Mission NASA EO Ingestion
             </div>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Ingests Sentinel-1B SAR (all-weather penetrating), Landsat-9 SWIR thermal, and ICESat-2 ATL06 elevation tracks to detect surface deformation down to centimeters.
+              Queries NASA CMR and processes protected HLSL30 GeoTIFF bands (B03/B05/B06/Fmask) for NDSI snow/ice &amp; McFeeters NDWI water alongside ICESat-2 ATL06 HDF5 laser transects.
             </p>
           </div>
           <div className="p-4 rounded-lg bg-slate-950/60 border border-sky-500/20 space-y-2">
             <div className="flex items-center gap-2 text-sky-400 font-semibold text-sm">
               <span className="material-symbols-outlined text-[18px]">schema</span>
-              Hydrodynamic Breach Modeling
+              Experimental 1D GLOF Simulator
             </div>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Simulates dam-break hydrographs, wave fronts, peak discharge (Q_peak), arrival timelines, and flood inundation depths across downstream settlements.
+              Models dam-break sensitivity hydrographs (Froehlich 2008) and 1D Manning-Strickler channel routing across downstream Nubra–Shyok nodes (scenario simulator only, not calibrated for civil evacuation guarantees).
             </p>
           </div>
           <div className="p-4 rounded-lg bg-slate-950/60 border border-sky-500/20 space-y-2">
@@ -181,27 +181,27 @@ export function PitchDeckSection() {
           <div className="p-3.5 rounded-lg bg-slate-950/80 border border-slate-800 hover:border-teal-500/40 transition-colors">
             <span className="text-[10px] font-mono text-teal-400 block mb-1">ROUTE: /</span>
             <h4 className="text-sm font-semibold text-white">Mission Control</h4>
-            <p className="text-xs text-slate-400 mt-1">Real-time surveillance overview with interactive geospatial map and live telemetry feeds.</p>
+            <p className="text-xs text-slate-400 mt-1">Basin overview with interactive schematic map, provisional alerts, and live NASA CMR status.</p>
           </div>
           <div className="p-3.5 rounded-lg bg-slate-950/80 border border-slate-800 hover:border-teal-500/40 transition-colors">
             <span className="text-[10px] font-mono text-teal-400 block mb-1">ROUTE: /investigate</span>
             <h4 className="text-sm font-semibold text-white">Investigation Hub</h4>
-            <p className="text-xs text-slate-400 mt-1">Target triage, transverse crevasse displacement, and DInSAR surface dilation profiling.</p>
+            <p className="text-xs text-slate-400 mt-1">Draggable visual epoch comparator, NDSI/NDWI overlay toggles, and synthetic target triage.</p>
           </div>
           <div className="p-3.5 rounded-lg bg-slate-950/80 border border-slate-800 hover:border-teal-500/40 transition-colors">
             <span className="text-[10px] font-mono text-teal-400 block mb-1">ROUTE: /glof-modeling</span>
-            <h4 className="text-sm font-semibold text-white">GLOF Modeling</h4>
-            <p className="text-xs text-slate-400 mt-1">Interactive dam-break hydrographs, breach width adjustment, and settlement wave-arrival times.</p>
+            <h4 className="text-sm font-semibold text-white">GLOF Simulator</h4>
+            <p className="text-xs text-slate-400 mt-1">Experimental 1D Froehlich breach hydrographs and Manning-Strickler routing sensitivity.</p>
           </div>
           <div className="p-3.5 rounded-lg bg-slate-950/80 border border-slate-800 hover:border-teal-500/40 transition-colors">
             <span className="text-[10px] font-mono text-teal-400 block mb-1">ROUTE: /glaciers</span>
             <h4 className="text-sm font-semibold text-white">Glaciers Explorer</h4>
-            <p className="text-xs text-slate-400 mt-1">Catalog of Siachen, Teram Shehr, Saltoro, and Nubra sectors with volume and moraine ratings.</p>
+            <p className="text-xs text-slate-400 mt-1">Catalog of Siachen and 4 Himalayan/Karakoram reference basins with live CMR deep-links.</p>
           </div>
           <div className="p-3.5 rounded-lg bg-slate-950/80 border border-slate-800 hover:border-teal-500/40 transition-colors">
             <span className="text-[10px] font-mono text-teal-400 block mb-1">ROUTE: /observations</span>
             <h4 className="text-sm font-semibold text-white">Observations Feed</h4>
-            <p className="text-xs text-slate-400 mt-1">Satellite scene catalog filtering Sentinel-1B SAR, Landsat-9, Sentinel-2B, and ICESat-2 passes.</p>
+            <p className="text-xs text-slate-400 mt-1">Live NASA CMR catalog filtering Landsat 8/9 (HLSL30), ICESat-2 (ATL06/08), and MODIS.</p>
           </div>
         </div>
       </section>
@@ -310,8 +310,8 @@ export function PitchDeckSection() {
                 <td className="p-3 text-slate-400">Optical catalog only</td>
               </tr>
               <tr>
-                <td className="p-3 font-medium text-white">All-Weather Cloud Penetration</td>
-                <td className="p-3 text-emerald-400 font-semibold">Yes (Sentinel-1 C-band SAR)</td>
+                <td className="p-3 font-medium text-white">Cloud &amp; Cirrus Handling</td>
+                <td className="p-3 text-emerald-400 font-semibold">Automated HLS Fmask (0x0F) + Multi-Pass Compositing (SAR planned)</td>
                 <td className="p-3 text-slate-400">Requires manual radar processing</td>
                 <td className="p-3 text-rose-400">Blocked by monsoonal cloud cover</td>
               </tr>

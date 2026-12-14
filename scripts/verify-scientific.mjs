@@ -6,6 +6,7 @@ import {
   INSTRUMENT_BAND_SPECS,
   computeNDSI,
   computeNDWI_McFeeters,
+  computeMNDWI_Xu,
   computeNirSwirRatio,
   pixelCountToAreaKm2,
   evaluateRiskAssessment,
@@ -39,10 +40,20 @@ test("NDSI computes (Green - SWIR1) / (Green + SWIR1) accurately and guards zero
   assert.equal(computeNDSI(0, 0), null);
 });
 
-test("NDWI (McFeeters 1996) computes (Green - NIR) / (Green + NIR) accurately", () => {
-  const water = computeNDWI_McFeeters(0.45, 0.15);
-  assert.ok(water !== null && Math.abs(water - 0.5) < 1e-6);
+test("McFeeters NDWI (Green/NIR) separates water from snow, whereas Xu MNDWI (Green/SWIR1) equals NDSI", () => {
+  // Typical snow pixel: Green=0.80, NIR=0.75, SWIR1=0.08
+  const snowNdsi = computeNDSI(0.80, 0.08);
+  const snowMcFeeters = computeNDWI_McFeeters(0.80, 0.75);
+  const snowMndwi = computeMNDWI_Xu(0.80, 0.08);
+  assert.ok(snowNdsi !== null && snowNdsi > 0.8);
+  assert.ok(snowMcFeeters !== null && snowMcFeeters < 0.1, "Snow should NOT trigger McFeeters NDWI > 0.30");
+  assert.ok(snowMndwi !== null && Math.abs(snowMndwi - snowNdsi) < 1e-9, "MNDWI shares Green & SWIR1 with NDSI");
+
+  // Typical clear glacial lake water pixel: Green=0.18, NIR=0.05, SWIR1=0.03
+  const waterMcFeeters = computeNDWI_McFeeters(0.18, 0.05);
+  assert.ok(waterMcFeeters !== null && waterMcFeeters > 0.5);
   assert.equal(computeNDWI_McFeeters(0, 0), null);
+  assert.equal(computeMNDWI_Xu(0, 0), null);
 });
 
 test("NIR/SWIR band ratio & pixel-to-km2 conversion", () => {

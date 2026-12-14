@@ -39,8 +39,8 @@ export const INSTRUMENT_BAND_SPECS: Record<string, InstrumentBandSpec> = {
     redBand: "B04 (0.64–0.67 µm)",
     nirBand: "B05 (0.85–0.88 µm)",
     swir1Band: "B06 (1.57–1.65 µm)",
-    qaMaskBand: "Fmask (bits 1–3 cloud/adjacent/shadow, bit 4 snow, bit 5 water)",
-    notes: "Collection-2-derived surface reflectance, BRDF-normalized, gridded to 30 m MGRS tiles.",
+    qaMaskBand: "Fmask (bit 0 cirrus, bits 1–3 cloud/adjacent/shadow, bit 4 snow/ice, bit 5 water, 255 nodata)",
+    notes: "Collection-2-derived surface reflectance (scale 0.0001, offset 0, nodata -9999), BRDF-normalized, gridded to 30 m MGRS tiles.",
   },
   LANDSAT_C2_L2: {
     instrument: "USGS Landsat 8 OLI / Landsat 9 OLI-2 Collection 2 Level-2",
@@ -93,13 +93,31 @@ export function computeNDSI(green: number, swir1: number): number | null {
   return clampIndex((green - swir1) / denom);
 }
 
-/** McFeeters (1996) NDWI — preferred for glacial lakes: (Green - NIR) / (Green + NIR) */
+/**
+ * McFeeters (1996) NDWI — used by GMEWS for open water in snow-covered glacial basins:
+ * (Green - NIR) / (Green + NIR)  [HLSL30: (B03 - B05) / (B03 + B05)]
+ * Preferred over MNDWI in cryosphere terrain because snow/ice has low NIR contrast vs Green,
+ * whereas SWIR1 absorption causes MNDWI to confuse snow/ice with liquid water.
+ */
 export function computeNDWI_McFeeters(green: number, nir: number): number | null {
   const denom = green + nir;
   if (!Number.isFinite(green) || !Number.isFinite(nir) || Math.abs(denom) < 1e-9) {
     return null;
   }
   return clampIndex((green - nir) / denom);
+}
+
+/**
+ * Xu (2006) Modified NDWI (MNDWI): (Green - SWIR1) / (Green + SWIR1) [HLSL30: (B03 - B06) / (B03 + B06)].
+ * Provided for spectral reference only — NOT used for glacial lake masking because its formula
+ * uses the exact same bands as NDSI and yields strong positive values over snow and glacier ice.
+ */
+export function computeMNDWI_Xu(green: number, swir1: number): number | null {
+  const denom = green + swir1;
+  if (!Number.isFinite(green) || !Number.isFinite(swir1) || Math.abs(denom) < 1e-9) {
+    return null;
+  }
+  return clampIndex((green - swir1) / denom);
 }
 
 /** NIR / SWIR1 band ratio for clean glacier ice vs. debris mantle separation */
