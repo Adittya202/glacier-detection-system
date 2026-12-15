@@ -8,12 +8,18 @@ import { useRouter } from "next/navigation";
 interface AdminLoginPageProps {
   nextPath?: string;
   authConfigured: boolean;
+  judgeAccessEnabled?: boolean;
 }
 
 export default function AdminLoginPage({
   nextPath = "/",
   authConfigured,
+  judgeAccessEnabled = false,
 }: AdminLoginPageProps) {
+  const judgeHref =
+    nextPath && nextPath !== "/"
+      ? `/api/auth/judge?next=${encodeURIComponent(nextPath)}`
+      : "/api/auth/judge";
   const router = useRouter();
   const [adminId, setAdminId] = useState("");
   const [password, setPassword] = useState("");
@@ -99,6 +105,43 @@ export default function AdminLoginPage({
             </p>
           </div>
         </div>
+
+        {/* Judges: password-free access (prominent call-to-action) */}
+        {judgeAccessEnabled && (
+          <a
+            href={judgeHref}
+            className="group relative block overflow-hidden rounded-xl border-2 border-emerald-400/70 bg-gradient-to-r from-emerald-500/20 via-teal-500/15 to-sky-500/20 p-4 shadow-[0_0_24px_rgba(16,185,129,0.25)] transition-all hover:border-emerald-300 hover:shadow-[0_0_32px_rgba(16,185,129,0.45)] focus:outline-none focus:ring-2 focus:ring-emerald-400"
+          >
+            <div className="flex items-center gap-3">
+              <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-500/25 border border-emerald-400/50">
+                <span className="absolute inset-0 rounded-lg animate-ping bg-emerald-400/20" />
+                <span className="material-symbols-outlined text-[22px] text-emerald-300">gavel</span>
+              </span>
+              <div className="flex-1 text-left">
+                <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-emerald-300">
+                  AI Congress Judges
+                </div>
+                <div className="font-heading text-base font-bold text-white leading-tight">
+                  Judges: Click Here to Enter
+                </div>
+                <div className="text-[11px] text-emerald-100/80">
+                  No ID or password required
+                </div>
+              </div>
+              <span className="material-symbols-outlined text-[22px] text-emerald-300 transition-transform group-hover:translate-x-1">
+                arrow_forward
+              </span>
+            </div>
+          </a>
+        )}
+
+        {judgeAccessEnabled && (
+          <div className="flex items-center gap-3 text-[10px] font-mono uppercase tracking-wider text-slate-500">
+            <span className="h-px flex-1 bg-slate-800" />
+            <span>Team admin sign-in</span>
+            <span className="h-px flex-1 bg-slate-800" />
+          </div>
+        )}
 
         {/* Missing server env warning */}
         {!authConfigured && (

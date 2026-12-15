@@ -4,6 +4,7 @@ import AdminLoginPage from "@/components/auth/AdminLoginPage";
 import {
   ADMIN_SESSION_COOKIE,
   isAdminAuthConfigured,
+  isJudgeAccessEnabled,
   sanitizeRedirectPath,
   verifyAdminSessionToken,
 } from "@/lib/admin-auth";
@@ -27,6 +28,7 @@ export default async function Home({ searchParams }: HomePageProps) {
     <AdminLoginPage
       nextPath={sanitizeRedirectPath(params?.next)}
       authConfigured={isAdminAuthConfigured()}
+      judgeAccessEnabled={isJudgeAccessEnabled() && isAdminAuthConfigured()}
     />
   );
 }

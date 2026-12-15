@@ -11,6 +11,17 @@ interface SessionPayload {
   exp: number;
 }
 
+/** Session subject used for the password-free Judge / Guest access path. */
+export const JUDGE_SESSION_SUB = "judge-guest";
+
+/**
+ * Judge access lets competition judges open the read-only workspaces without an ID or password.
+ * Enabled by default; set JUDGE_ACCESS_ENABLED=false (env var) to switch it off after the event.
+ */
+export function isJudgeAccessEnabled(): boolean {
+  return (process.env.JUDGE_ACCESS_ENABLED ?? "true").trim().toLowerCase() !== "false";
+}
+
 export function isAdminAuthConfigured(): boolean {
   const id = process.env.ADMIN_ID?.trim() ?? "";
   const pw = process.env.ADMIN_PASSWORD ?? "";
@@ -141,6 +152,12 @@ export async function verifyAdminSessionToken(
     const now = Math.floor(Date.now() / 1000);
     if (!parsed.sub || typeof parsed.exp !== "number" || parsed.exp <= now) {
       return { valid: false, adminId: null };
+    }
+
+    if (parsed.sub === JUDGE_SESSION_SUB) {
+      return isJudgeAccessEnabled()
+        ? { valid: true, adminId: JUDGE_SESSION_SUB }
+        : { valid: false, adminId: null };
     }
 
     const expectedId = process.env.ADMIN_ID!.trim();
