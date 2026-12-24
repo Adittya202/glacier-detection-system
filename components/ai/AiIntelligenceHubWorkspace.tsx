@@ -1,6 +1,13 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import Link from "next/link";
 import type {
   AiBriefingResult,
@@ -71,6 +78,35 @@ const INITIAL_STAGES: StageState[] = [
 ];
 
 const LAST_BRIEFING_STORAGE_KEY = "gmews_last_ai_briefing_v1";
+const briefingListeners = new Set<() => void>();
+
+function subscribeLastBriefing(cb: () => void) {
+  briefingListeners.add(cb);
+  return () => {
+    briefingListeners.delete(cb);
+  };
+}
+
+function getLastBriefingSnapshot(): string | null {
+  try {
+    return window.sessionStorage.getItem(LAST_BRIEFING_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function getLastBriefingServerSnapshot(): string | null {
+  return null;
+}
+
+function persistLastBriefing(data: AiBriefingResult) {
+  try {
+    window.sessionStorage.setItem(LAST_BRIEFING_STORAGE_KEY, JSON.stringify(data));
+  } catch {
+    // Ignore storage quota errors
+  }
+  briefingListeners.forEach((cb) => cb());
+}
 
 /** Safe lightweight Markdown renderer (paragraphs, bullets, numbered lists, inline bold/code). Zero raw JSON. */
 function FormattedBriefingText({ text }: { text: string }) {
@@ -273,9 +309,27 @@ export default function AiIntelligenceHubWorkspace() {
     retryable: boolean;
   } | null>(null);
 
-  // Result state (distinguishing fresh vs previously generated briefing)
-  const [result, setResult] = useState<AiBriefingResult | null>(null);
-  const [isPreviousBriefing, setIsPreviousBriefing] = useState(false);
+  // Result state (distinguishing fresh vs previously generated briefing via hydration-safe store)
+  const [freshResult, setFreshResult] = useState<AiBriefingResult | null>(null);
+  const rawSavedBriefing = useSyncExternalStore(
+    subscribeLastBriefing,
+    getLastBriefingSnapshot,
+    getLastBriefingServerSnapshot
+  );
+  const savedResult = useMemo<AiBriefingResult | null>(() => {
+    if (!rawSavedBriefing) return null;
+    try {
+      const parsed = JSON.parse(rawSavedBriefing) as AiBriefingResult;
+      if (parsed && parsed.ok && parsed.sections && parsed.generatedAt) {
+        return parsed;
+      }
+    } catch {
+      // Ignore malformed stored briefing
+    }
+    return null;
+  }, [rawSavedBriefing]);
+  const result = freshResult ?? savedResult;
+  const isPreviousBriefing = freshResult === null && savedResult !== null;
   const [copied, setCopied] = useState(false);
   const [showAuditorOutput, setShowAuditorOutput] = useState(false);
   const [showAnalystOutput, setShowAnalystOutput] = useState(false);
@@ -305,19 +359,6 @@ export default function AiIntelligenceHubWorkspace() {
       .finally(() => {
         if (!cancelled) setStatusLoading(false);
       });
-
-    try {
-      const saved = window.sessionStorage.getItem(LAST_BRIEFING_STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved) as AiBriefingResult;
-        if (parsed && parsed.ok && parsed.sections && parsed.generatedAt) {
-          setResult(parsed);
-          setIsPreviousBriefing(true);
-        }
-      }
-    } catch {
-      // Ignore storage access errors
-    }
 
     return () => {
       cancelled = true;
@@ -430,16 +471,8 @@ export default function AiIntelligenceHubWorkspace() {
               );
             } else if (event.type === "result") {
               receivedTerminalEvent = true;
-              setResult(event.data);
-              setIsPreviousBriefing(false);
-              try {
-                window.sessionStorage.setItem(
-                  LAST_BRIEFING_STORAGE_KEY,
-                  JSON.stringify(event.data)
-                );
-              } catch {
-                // ignore quota error
-              }
+              setFreshResult(event.data);
+              persistLastBriefing(event.data);
             } else if (event.type === "error") {
               receivedTerminalEvent = true;
               setRunError({
