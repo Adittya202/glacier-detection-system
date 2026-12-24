@@ -172,10 +172,18 @@ function FormattedBriefingText({ text }: { text: string }) {
       flushList(idx);
       return;
     }
+    const headingMatch = trimmed.match(/^#{1,4}\s+(.+)$/);
     const bulletMatch = trimmed.match(/^[-*•]\s+(.+)$/);
     const numMatch = trimmed.match(/^\d+\.\s+(.+)$/);
 
-    if (bulletMatch) {
+    if (headingMatch) {
+      flushList(idx);
+      blocks.push(
+        <h4 key={`h-${idx}`} className="font-heading font-semibold text-sm text-sky-300 pt-1">
+          {renderInline(headingMatch[1], `h-${idx}`)}
+        </h4>
+      );
+    } else if (bulletMatch) {
       if (listType === "ol") flushList(idx);
       listType = "ul";
       listItems.push(bulletMatch[1]);

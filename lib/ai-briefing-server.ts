@@ -48,7 +48,7 @@ export function resolveServerAiModelConfig(
   const googleModel =
     process.env.GEMINI_MODEL?.trim() ||
     process.env.MASTRA_GOOGLE_MODEL?.trim() ||
-    "google/gemini-3.8-flash";
+    "google/gemini-3.5-flash-lite";
 
   let liveConfig: ResolvedAiModelConfig | null = null;
 
@@ -197,6 +197,21 @@ export function classifyAiExecutionError(error: unknown): {
         "The NASA-derived Siachen dataset (data/nasa-derived-siachen.json) is currently unavailable on the server.",
       httpStatus: 503,
       retryable: false,
+    };
+  }
+
+  if (
+    lower.includes("503") ||
+    lower.includes("high demand") ||
+    lower.includes("overloaded") ||
+    lower.includes("temporarily unavailable")
+  ) {
+    return {
+      code: "PROVIDER_OVERLOADED",
+      message:
+        "Google Gemini is temporarily experiencing high demand (HTTP 503). No mock output was substituted — please click Retry.",
+      httpStatus: 503,
+      retryable: true,
     };
   }
 
@@ -388,93 +403,158 @@ export async function runSiachenAiBriefing(
   const mcpSession = await createInProcessSiachenMcpSession();
 
   try {
-    const { mastra, agents } = createSiachenMastraRuntime({
-      tools: mcpSession.tools,
-      modelConfig:
-        modelConfig.mode === "live-model"
-          ? { mode: "live-model", provider: modelConfig.provider, model: modelConfig.model }
-          : { mode: "deterministic-dry-run", provider: modelConfig.provider },
-      onProgress: params.onStageEvent,
-    });
+    const candidateModels: string[] =
+      modelConfig.mode === "live-model" && modelConfig.provider === "Google Gemini"
+        ? Array.from(
+            new Set([
+              modelConfig.model,
+              "google/gemini-3.5-flash-lite",
+              "google/gemini-3.8-flash",
+              "google/gemini-3.6-flash",
+            ])
+          )
+        : [modelConfig.model];
 
-    const workflow = mastra.getWorkflow("siachenBriefingWorkflow");
-    const run = await workflow.createRun();
+    let lastError: unknown = null;
 
-    const workflowPromise = run.start({
-      inputData: {
-        startDate: params.startDate,
-        endDate: params.endDate,
-        cmrDataset: params.cmrDataset,
-        ...(params.recordYear !== undefined ? { recordYear: params.recordYear } : {}),
-      },
-    });
+    for (let idx = 0; idx < candidateModels.length; idx += 1) {
+      const activeModel = candidateModels[idx];
+      const hasFallback = idx + 1 < candidateModels.length;
+      let capturedStepError: string | null = null;
 
-    // Guard against hanging model calls (50s hard limit within 60s Vercel ceiling)
-    const timeoutMs = 50_000;
-    const timeoutPromise = new Promise<never>((_, reject) => {
-      const timer = setTimeout(() => {
-        clearTimeout(timer);
-        reject(new Error("AI workflow timed out after 50 seconds."));
-      }, timeoutMs);
-    });
+      try {
+        const { mastra, agents } = createSiachenMastraRuntime({
+          tools: mcpSession.tools,
+          modelConfig:
+            modelConfig.mode === "live-model"
+              ? { mode: "live-model", provider: modelConfig.provider, model: activeModel }
+              : { mode: "deterministic-dry-run", provider: modelConfig.provider },
+          onProgress: (ev: {
+            stage: WorkflowStageId;
+            status: "pending" | "processing" | "completed" | "failed";
+            detail: string;
+            durationMs?: number;
+            timestamp: string;
+          }) => {
+            if (ev.status === "failed") {
+              capturedStepError = ev.detail;
+              // Hold off emitting terminal failed state if a live fallback model can still retry
+              if (hasFallback) return;
+            }
+            params.onStageEvent?.(ev);
+          },
+        });
 
-    const outcome = await Promise.race([workflowPromise, timeoutPromise]);
+        const workflow = mastra.getWorkflow("siachenBriefingWorkflow");
+        const run = await workflow.createRun();
 
-    if (outcome.status !== "success") {
-      const errDetail =
-        "error" in outcome && outcome.error instanceof Error
-          ? outcome.error.message
-          : `Workflow ended with status '${outcome.status}'.`;
-      throw new Error(errDetail);
+        const workflowPromise = run.start({
+          inputData: {
+            startDate: params.startDate,
+            endDate: params.endDate,
+            cmrDataset: params.cmrDataset,
+            ...(params.recordYear !== undefined ? { recordYear: params.recordYear } : {}),
+          },
+        });
+
+        // Use a tighter 22s guard when a live fallback model is available; 48s on the final attempt
+        const timeoutMs = hasFallback ? 22_000 : 48_000;
+        const timeoutPromise = new Promise<never>((_, reject) => {
+          const timer = setTimeout(() => {
+            clearTimeout(timer);
+            reject(new Error(`Model ${activeModel} timed out after ${timeoutMs / 1000}s.`));
+          }, timeoutMs);
+        });
+
+        const outcome = await Promise.race([workflowPromise, timeoutPromise]);
+
+        if (outcome.status !== "success") {
+          const errDetail =
+            capturedStepError ||
+            ("error" in outcome && outcome.error instanceof Error
+              ? outcome.error.message
+              : `Workflow ended with status '${outcome.status}'.`);
+          throw new Error(errDetail);
+        }
+
+        const report = outcome.result as {
+          mode: "live-model" | "deterministic-dry-run";
+          generatedAt: string;
+          datasetGeneratedAt: string;
+          briefing: string;
+          sections: AiBriefingResult["sections"];
+          verificationChecks: AiBriefingResult["verificationChecks"];
+          thinningRateStatus: string;
+          thinningRateReason: string | null;
+          datasetBoundary: AiBriefingResult["datasetBoundary"];
+          nasaCmrAvailability: AiBriefingResult["nasaCmrAvailability"];
+          mcpToolsAccessed: string[];
+          auditedRecordCount: number;
+          records: Array<Record<string, unknown>>;
+          auditorNotes: string;
+          analystDraft: string;
+          stageDurationsMs: AiBriefingResult["stageDurationsMs"];
+        };
+
+        return {
+          ok: true,
+          runId: crypto.randomUUID(),
+          workflowId: "siachen-glacier-briefing",
+          mode: report.mode,
+          provider: modelConfig.provider,
+          model: activeModel,
+          mcpTransport: mcpSession.transportType,
+          registeredAgents: [
+            agents.telemetryAuditorAgent.name,
+            agents.cryosphereRiskAnalystAgent.name,
+          ],
+          mcpToolsAccessed: report.mcpToolsAccessed,
+          generatedAt: report.generatedAt,
+          datasetGeneratedAt: report.datasetGeneratedAt,
+          auditedRecordCount: report.auditedRecordCount,
+          thinningRateStatus: report.thinningRateStatus,
+          thinningRateReason: report.thinningRateReason,
+          datasetBoundary: report.datasetBoundary,
+          nasaCmrAvailability: report.nasaCmrAvailability,
+          sections: report.sections,
+          briefing: report.briefing,
+          auditorNotes: report.auditorNotes,
+          analystDraft: report.analystDraft,
+          verificationChecks: report.verificationChecks,
+          records: report.records,
+          stageDurationsMs: report.stageDurationsMs,
+        };
+      } catch (err) {
+        lastError = err;
+        const msg = (
+          capturedStepError ||
+          (err instanceof Error ? err.message : String(err))
+        ).toLowerCase();
+        const isTransientOrDeprecatedModel =
+          msg.includes("503") ||
+          msg.includes("high demand") ||
+          msg.includes("overloaded") ||
+          msg.includes("unavailable") ||
+          msg.includes("timed out") ||
+          msg.includes("no longer available");
+
+        if (isTransientOrDeprecatedModel && hasFallback) {
+          params.onStageEvent?.({
+            stage: "telemetry_auditor",
+            status: "processing",
+            detail: `${activeModel} temporarily unavailable (high demand/timeout); switching live to ${candidateModels[idx + 1]}...`,
+            timestamp: new Date().toISOString(),
+          });
+          continue;
+        }
+        throw new Error(
+          capturedStepError ||
+            (err instanceof Error ? err.message : "AI workflow execution failed.")
+        );
+      }
     }
 
-    const report = outcome.result as {
-      mode: "live-model" | "deterministic-dry-run";
-      generatedAt: string;
-      datasetGeneratedAt: string;
-      briefing: string;
-      sections: AiBriefingResult["sections"];
-      verificationChecks: AiBriefingResult["verificationChecks"];
-      thinningRateStatus: string;
-      thinningRateReason: string | null;
-      datasetBoundary: AiBriefingResult["datasetBoundary"];
-      nasaCmrAvailability: AiBriefingResult["nasaCmrAvailability"];
-      mcpToolsAccessed: string[];
-      auditedRecordCount: number;
-      records: Array<Record<string, unknown>>;
-      auditorNotes: string;
-      analystDraft: string;
-      stageDurationsMs: AiBriefingResult["stageDurationsMs"];
-    };
-
-    return {
-      ok: true,
-      runId: crypto.randomUUID(),
-      workflowId: "siachen-glacier-briefing",
-      mode: report.mode,
-      provider: modelConfig.provider,
-      model: modelConfig.model,
-      mcpTransport: mcpSession.transportType,
-      registeredAgents: [
-        agents.telemetryAuditorAgent.name,
-        agents.cryosphereRiskAnalystAgent.name,
-      ],
-      mcpToolsAccessed: report.mcpToolsAccessed,
-      generatedAt: report.generatedAt,
-      datasetGeneratedAt: report.datasetGeneratedAt,
-      auditedRecordCount: report.auditedRecordCount,
-      thinningRateStatus: report.thinningRateStatus,
-      thinningRateReason: report.thinningRateReason,
-      datasetBoundary: report.datasetBoundary,
-      nasaCmrAvailability: report.nasaCmrAvailability,
-      sections: report.sections,
-      briefing: report.briefing,
-      auditorNotes: report.auditorNotes,
-      analystDraft: report.analystDraft,
-      verificationChecks: report.verificationChecks,
-      records: report.records,
-      stageDurationsMs: report.stageDurationsMs,
-    };
+    throw lastError ?? new Error("AI workflow failed without a result.");
   } finally {
     await mcpSession.close();
   }
