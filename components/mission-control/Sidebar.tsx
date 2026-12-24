@@ -75,6 +75,14 @@ export default function Sidebar() {
   const navItems: NavItem[] = useMemo(
     () => [
       { id: "overview", label: "Overview", icon: "dashboard", href: "/" },
+      {
+        id: "ai-intelligence",
+        label: "AI Intelligence Hub",
+        icon: "auto_awesome",
+        href: "/ai-intelligence",
+        badge: "AI",
+        badgeClass: "bg-purple-500/20 text-purple-300 font-semibold",
+      },
       { id: "investigate", label: "Investigate", icon: "explore", href: "/investigate" },
       { id: "glof-modeling", label: "GLOF Modeling", icon: "schema", href: "/glof-modeling" },
       { id: "dashboard", label: "Surveillance Hub", icon: "monitoring", href: "/dashboard" },

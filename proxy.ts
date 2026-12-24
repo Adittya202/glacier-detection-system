@@ -4,6 +4,7 @@ import { ADMIN_SESSION_COOKIE, verifyAdminSessionToken } from "@/lib/admin-auth"
 
 const PROTECTED_PREFIXES = [
   "/dashboard",
+  "/ai-intelligence",
   "/investigate",
   "/glof-modeling",
   "/glaciers",
@@ -46,6 +47,7 @@ export const config = {
   matcher: [
     "/login",
     "/dashboard/:path*",
+    "/ai-intelligence/:path*",
     "/investigate/:path*",
     "/glof-modeling/:path*",
     "/glaciers/:path*",

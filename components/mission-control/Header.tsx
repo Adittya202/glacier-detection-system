@@ -31,6 +31,7 @@ interface SystemStatusSummary {
 }
 
 const STATIC_WORKSPACE_INDEX: SearchResultItem[] = [
+  { id: "ws-ai", category: "Docs & Workspace", title: "AI Intelligence Hub (Mastra + MCP)", subtitle: "Telemetry Auditor & Cryosphere Risk Analyst multi-agent briefing workflow", href: "/ai-intelligence", badge: "AI" },
   { id: "ws-ts", category: "Docs & Workspace", title: "Historical Time-Series & NASA Derived Data", subtitle: "2024–2026 NASA GeoTIFF/HDF5, 2017–2024 Synthetic Baseline & Live CMR", href: "/time-series" },
   { id: "ws-alerts", category: "Docs & Workspace", title: "Automated Risk Assessment & Expert Verification", subtitle: "Normal / Watch / Warning / Critical Provisional Engine", href: "/alerts" },
   { id: "ws-obs", category: "Docs & Workspace", title: "NASA Observations & Spectral Inspector", subtitle: "Live CMR Granules (HLSL30, ATL06, MODIS) & Public Browse", href: "/observations" },
