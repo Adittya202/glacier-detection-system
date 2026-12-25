@@ -11,6 +11,10 @@ import {
   resolveServerAiModelConfig,
   runSiachenAiBriefing,
 } from "@/lib/ai-briefing-server";
+import {
+  VALID_SURVEILLANCE_SCOPES,
+  type SurveillanceScopeId,
+} from "@/lib/surveillance-risk";
 import type { BriefingStreamEvent, WorkflowStageId } from "@/lib/ai-briefing-types";
 
 export const runtime = "nodejs";
@@ -18,6 +22,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 const VALID_CMR_DATASETS = new Set(["atl06", "hlsl30", "atl08", "mod10a1"]);
+const VALID_SCOPES_SET = new Set<string>(VALID_SURVEILLANCE_SCOPES);
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_RANGE_MS = 5 * 366 * 24 * 60 * 60 * 1000;
 
@@ -86,14 +91,19 @@ async function authorizeRequest(request: NextRequest): Promise<{
   return { ok: true, subject: session.adminId, authRequired: true };
 }
 
-/** GET /api/ai/briefing — Safe metadata & availability check (never exposes keys). */
+/** GET /api/ai/briefing — Safe metadata, Surveillance Hub risk snapshot & availability check (never exposes keys). */
 export async function GET(request: NextRequest) {
   const auth = await authorizeRequest(request);
   if (!auth.ok && auth.errorResponse) {
     return auth.errorResponse;
   }
 
-  const status = await getAiBriefingStatus(auth.authRequired);
+  const rawScope = request.nextUrl.searchParams.get("scopeId")?.trim() || "siachen_basin";
+  const scopeId: SurveillanceScopeId = VALID_SCOPES_SET.has(rawScope)
+    ? (rawScope as SurveillanceScopeId)
+    : "siachen_basin";
+
+  const status = await getAiBriefingStatus(auth.authRequired, scopeId);
   return NextResponse.json(status, {
     headers: { "Cache-Control": "no-store" },
   });
@@ -107,6 +117,8 @@ export async function POST(request: NextRequest) {
   }
 
   let body: {
+    glacierId?: unknown;
+    scopeId?: unknown;
     startDate?: unknown;
     endDate?: unknown;
     recordYear?: unknown;
@@ -123,6 +135,38 @@ export async function POST(request: NextRequest) {
       { status: 400 }
     );
   }
+
+  const glacierId =
+    typeof body.glacierId === "string" && body.glacierId.trim()
+      ? body.glacierId.trim().toLowerCase()
+      : "siachen";
+  if (glacierId !== "siachen") {
+    return NextResponse.json(
+      {
+        ok: false,
+        code: "UNSUPPORTED_GLACIER",
+        retryable: false,
+        error: `AI risk assessment currently supports Siachen Glacier only. '${glacierId}' does not yet have an audited NASA-derived GeoTIFF/HDF5 dataset.`,
+      },
+      { status: 400 }
+    );
+  }
+
+  const rawScope =
+    typeof body.scopeId === "string" && body.scopeId.trim()
+      ? body.scopeId.trim()
+      : "siachen_basin";
+  if (!VALID_SCOPES_SET.has(rawScope)) {
+    return NextResponse.json(
+      {
+        ok: false,
+        code: "INVALID_SCOPE",
+        error: `scopeId must be one of: ${VALID_SURVEILLANCE_SCOPES.join(", ")}.`,
+      },
+      { status: 400 }
+    );
+  }
+  const scopeId = rawScope as SurveillanceScopeId;
 
   const today = new Date().toISOString().slice(0, 10);
   const startDate =
@@ -169,7 +213,12 @@ export async function POST(request: NextRequest) {
   }
 
   let recordYear: number | undefined;
-  if (body.recordYear !== undefined && body.recordYear !== null && body.recordYear !== "" && body.recordYear !== "all") {
+  if (
+    body.recordYear !== undefined &&
+    body.recordYear !== null &&
+    body.recordYear !== "" &&
+    body.recordYear !== "all"
+  ) {
     const parsedYear = Number(body.recordYear);
     if (!Number.isInteger(parsedYear) || parsedYear < 2000 || parsedYear > 2100) {
       return NextResponse.json(
@@ -247,6 +296,8 @@ export async function POST(request: NextRequest) {
   if (!wantsStream) {
     try {
       const result = await runSiachenAiBriefing({
+        glacierId,
+        scopeId,
         startDate,
         endDate,
         recordYear,
@@ -285,6 +336,8 @@ export async function POST(request: NextRequest) {
 
       try {
         const result = await runSiachenAiBriefing({
+          glacierId,
+          scopeId,
           startDate,
           endDate,
           recordYear,

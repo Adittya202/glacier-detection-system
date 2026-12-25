@@ -51,10 +51,14 @@ function resolveModelConfig() {
     };
   }
   if (process.env.GOOGLE_API_KEY) {
+    const model =
+      process.env.GEMINI_MODEL?.trim() ||
+      process.env.MASTRA_GOOGLE_MODEL?.trim() ||
+      "google/gemini-3.5-flash-lite";
     return {
       mode: "live-model",
       provider: "Google",
-      model: "google/gemini-3.8-flash",
+      model: model.includes("/") ? model : `google/${model}`,
     };
   }
 

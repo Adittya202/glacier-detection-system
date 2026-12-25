@@ -9,6 +9,7 @@ import {
   type NasaGranuleRecord,
   type RiskTier,
 } from "@/lib/gmews-data";
+import { getSiachenSurveillanceRiskSnapshot } from "@/lib/surveillance-risk";
 
 interface SystemStatusPayload {
   status: "OPERATIONAL" | "DEGRADED" | "OFFLINE";
@@ -55,15 +56,20 @@ export default function CleanDashboardWorkspace() {
   const [showFlowVectors, setShowFlowVectors] = useState<boolean>(true);
 
   const allSites = useMemo(() => Object.values(MONITORED_SITES), []);
+  const basinRiskSnapshot = useMemo(
+    () => getSiachenSurveillanceRiskSnapshot("siachen_basin"),
+    []
+  );
+  const highestTierStyle = RISK_TIER_DEFINITIONS[basinRiskSnapshot.highestBasinTier].styles;
   const tierCounts = useMemo(
     () => ({
       All: allSites.length,
-      Critical: allSites.filter((s) => s.riskTier === "Critical").length,
-      Warning: allSites.filter((s) => s.riskTier === "Warning").length,
-      Watch: allSites.filter((s) => s.riskTier === "Watch").length,
-      Normal: allSites.filter((s) => s.riskTier === "Normal").length,
+      Critical: basinRiskSnapshot.tierCounts.Critical,
+      Warning: basinRiskSnapshot.tierCounts.Warning,
+      Watch: basinRiskSnapshot.tierCounts.Watch,
+      Normal: basinRiskSnapshot.tierCounts.Normal,
     }),
-    [allSites]
+    [allSites, basinRiskSnapshot]
   );
 
   const visibleAlertSites = useMemo(
@@ -224,7 +230,7 @@ export default function CleanDashboardWorkspace() {
 
         {/* Card 3: Provisional Risk Tier */}
         <div
-          onClick={() => setSelectedSiteId("teram_shehr")}
+          onClick={() => setSelectedSiteId(basinRiskSnapshot.drivingSiteId)}
           className="p-4 rounded-2xl bg-surface-card border border-slate-800 hover:border-rose-500/40 transition-all cursor-pointer shadow-sm group"
         >
           <div className="flex items-center justify-between">
@@ -234,7 +240,9 @@ export default function CleanDashboardWorkspace() {
             </span>
           </div>
           <div className="flex items-baseline gap-2 mt-2">
-            <span className="font-mono text-2xl font-bold text-rose-400 tracking-tight">CRITICAL</span>
+            <span className={`font-mono text-2xl font-bold tracking-tight uppercase ${highestTierStyle.text}`}>
+              {basinRiskSnapshot.highestBasinTier}
+            </span>
             <span className="text-[10px] font-mono text-amber-300 px-1.5 py-0.5 rounded bg-amber-500/15">
               PROVISIONAL
             </span>

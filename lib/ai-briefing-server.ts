@@ -1,5 +1,10 @@
 import crypto from "node:crypto";
 import { sanitizeSensitiveString } from "@/lib/nasa-earthdata-auth";
+import {
+  GLACIER_AI_REGISTRY,
+  getSiachenSurveillanceRiskSnapshot,
+  type SurveillanceScopeId,
+} from "@/lib/surveillance-risk";
 import type {
   AiBriefingResult,
   AiBriefingStatusResponse,
@@ -273,11 +278,34 @@ export function classifyAiExecutionError(error: unknown): {
 // STATUS & WORKFLOW EXECUTION BRIDGE (Reuses mcp/siachen-tools.mjs + agents/*)
 // ============================================================================
 
+function findLatestProcessedDate(ds: {
+  landsatHlsl30Epochs?: Array<{ granulesUsed?: Array<{ acquisitionDate?: string }> }>;
+  icesat2Atl06Tracks?: Array<{ acquisitionDate?: string }>;
+}): string | null {
+  const dates: string[] = [];
+  for (const ep of ds.landsatHlsl30Epochs ?? []) {
+    for (const g of ep.granulesUsed ?? []) {
+      if (typeof g.acquisitionDate === "string" && /^\d{4}-\d{2}-\d{2}/.test(g.acquisitionDate)) {
+        dates.push(g.acquisitionDate.slice(0, 10));
+      }
+    }
+  }
+  for (const tr of ds.icesat2Atl06Tracks ?? []) {
+    if (typeof tr.acquisitionDate === "string" && /^\d{4}-\d{2}-\d{2}/.test(tr.acquisitionDate)) {
+      dates.push(tr.acquisitionDate.slice(0, 10));
+    }
+  }
+  dates.sort();
+  return dates.length > 0 ? dates[dates.length - 1] : null;
+}
+
 export async function getAiBriefingStatus(
-  authRequired: boolean
+  authRequired: boolean,
+  scopeId: SurveillanceScopeId = "siachen_basin"
 ): Promise<AiBriefingStatusResponse> {
   assertServerOnly();
   const liveCfg = resolveServerAiModelConfig("live");
+  const surveillanceRisk = getSiachenSurveillanceRiskSnapshot(scopeId);
 
   const { readDerivedDataset, DATASET_SOURCE_FILE } = await import(
     "../mcp/siachen-tools.mjs"
@@ -290,6 +318,7 @@ export async function getAiBriefingStatus(
       available: true,
       sourceFile: DATASET_SOURCE_FILE,
       generatedAt: typeof ds.generatedAt === "string" ? ds.generatedAt : null,
+      latestProcessedObservationDate: findLatestProcessedDate(ds),
       regionName: ds.region?.name ?? "Siachen Glacier",
       boundingBox: ds.region?.bbox ?? "76.75,35.15,77.45,35.75",
       crs: ds.region?.crs ?? "EPSG:32643",
@@ -304,6 +333,7 @@ export async function getAiBriefingStatus(
       available: false,
       sourceFile: DATASET_SOURCE_FILE,
       generatedAt: null,
+      latestProcessedObservationDate: null,
       regionName: null,
       boundingBox: null,
       crs: null,
@@ -323,25 +353,27 @@ export async function getAiBriefingStatus(
     model: liveCfg.liveAiConfigured ? liveCfg.model : "deterministic-dry-run",
     workflowId: "siachen-glacier-briefing",
     mcpTransport: "In-Memory MCP JSON-RPC (Vercel Serverless Compatible) / Stdio CLI",
+    surveillanceRisk,
+    glacierRegistry: GLACIER_AI_REGISTRY,
     registeredAgents: [
       {
         id: "siachen-telemetry-auditor",
         name: "Siachen Telemetry Auditor",
-        role: "Evidence Verification & Data Quality Auditor",
+        role: "Data Quality, Uncertainty & Provenance Auditor",
         responsibilities: [
-          "Audits NASA-derived Landsat HLSL30 GeoTIFF epochs and ICESat-2 ATL06 HDF5 laser tracks retrieved via MCP.",
-          "Separates public NASA CMR catalog availability from completed science-file downloads and processing.",
-          "Flags winter optical cloud coverage (<15% clear sky) and preserves thinning-rate caveats verbatim.",
+          "Retrieves NASA-derived Landsat HLSL30 & ICESat-2 ATL06 observations and live NASA CMR metadata via MCP.",
+          "Identifies missing, cloud-blocked (<15% winter clear sky), synthetic, or unverified measurements.",
+          "Audits measurement uncertainty and thinning-rate caveats before sending findings to Agent 2.",
         ],
       },
       {
         id: "siachen-cryosphere-risk-analyst",
         name: "Siachen Cryosphere Risk Analyst",
-        role: "Scientific Synthesis & Bounded Briefing Author",
+        role: "Risk Explanation & Preventive Action Advisor",
         responsibilities: [
-          "Synthesizes the Telemetry Auditor's verified findings into a structured 7-section briefing.",
-          "Enforces exact spatial boundaries (76.75,35.15,77.45,35.75; EPSG:32643) and source provenance.",
-          "Refuses to invent measurements, predict unverified floods, or issue operational evacuation warnings.",
+          "Consumes the authoritative Surveillance Hub risk tier (NORMAL / WATCH / WARNING / CRITICAL) without altering it.",
+          "Explains why the glacier holds its condition, what satellite evidence supports it, and potential consequences.",
+          "Generates practical, evidence-linked preventive recommendations for scientists and authorities.",
         ],
       },
     ],
@@ -369,6 +401,8 @@ export async function getAiBriefingStatus(
 }
 
 export interface RunBriefingParams {
+  glacierId?: string;
+  scopeId?: SurveillanceScopeId;
   startDate: string;
   endDate: string;
   recordYear?: number;
@@ -387,6 +421,16 @@ export async function runSiachenAiBriefing(
   params: RunBriefingParams
 ): Promise<AiBriefingResult> {
   assertServerOnly();
+
+  const glacierId = params.glacierId ?? "siachen";
+  if (glacierId !== "siachen") {
+    throw new Error(
+      `UNSUPPORTED_GLACIER: AI risk briefing currently supports Siachen Glacier only; '${glacierId}' does not yet have a verified NASA-derived GeoTIFF/HDF5 dataset.`
+    );
+  }
+
+  const scopeId: SurveillanceScopeId = params.scopeId ?? "siachen_basin";
+  const surveillanceRisk = getSiachenSurveillanceRiskSnapshot(scopeId);
 
   const modelConfig = resolveServerAiModelConfig(params.requestedMode);
   if (params.requestedMode === "live" && !modelConfig.liveAiConfigured) {
@@ -453,6 +497,7 @@ export async function runSiachenAiBriefing(
             startDate: params.startDate,
             endDate: params.endDate,
             cmrDataset: params.cmrDataset,
+            surveillanceRisk,
             ...(params.recordYear !== undefined ? { recordYear: params.recordYear } : {}),
           },
         });
@@ -482,6 +527,9 @@ export async function runSiachenAiBriefing(
           generatedAt: string;
           datasetGeneratedAt: string;
           briefing: string;
+          currentCondition: AiBriefingResult["currentCondition"];
+          surveillanceRisk: AiBriefingResult["surveillanceRisk"];
+          reliabilityEvidence: AiBriefingResult["reliabilityEvidence"];
           sections: AiBriefingResult["sections"];
           verificationChecks: AiBriefingResult["verificationChecks"];
           thinningRateStatus: string;
@@ -515,6 +563,9 @@ export async function runSiachenAiBriefing(
           thinningRateStatus: report.thinningRateStatus,
           thinningRateReason: report.thinningRateReason,
           datasetBoundary: report.datasetBoundary,
+          currentCondition: report.currentCondition,
+          surveillanceRisk: report.surveillanceRisk,
+          reliabilityEvidence: report.reliabilityEvidence,
           nasaCmrAvailability: report.nasaCmrAvailability,
           sections: report.sections,
           briefing: report.briefing,

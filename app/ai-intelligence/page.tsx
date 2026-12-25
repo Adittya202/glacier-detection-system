@@ -1,10 +1,10 @@
-import type { Metadata } from "next";
+import { Metadata } from "next";
 import AiIntelligenceHubWorkspace from "@/components/ai/AiIntelligenceHubWorkspace";
 
 export const metadata: Metadata = {
-  title: "AI Intelligence Hub | GMEWS v2.8 EO",
+  title: "AI Glacier Risk Assessment & Recommendation Hub | GMEWS",
   description:
-    "Interactive Mastra multi-agent and MCP scientific briefing hub for Siachen Glacier Earth observation telemetry.",
+    "Two-agent Mastra + Google Gemini + MCP glacier risk assessment and preventive recommendation system synced with the GMEWS Surveillance Hub for Siachen Glacier.",
 };
 
 export default function AiIntelligencePage() {

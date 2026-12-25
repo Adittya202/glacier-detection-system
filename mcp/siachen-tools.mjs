@@ -99,12 +99,21 @@ function nullableNumber(value) {
 }
 
 function toLandsatRecord(epoch) {
+  const granuleDates = Array.isArray(epoch.granulesUsed)
+    ? epoch.granulesUsed
+        .map((g) => (typeof g?.acquisitionDate === "string" ? g.acquisitionDate : null))
+        .filter(Boolean)
+        .sort()
+    : [];
+
   return {
     recordType: "landsat",
     id: epoch.id,
     year: epoch.year,
     season: epoch.season,
     acquisitionDate: epoch.label,
+    latestGranuleDate: granuleDates.length > 0 ? granuleDates[granuleDates.length - 1] : null,
+    earliestGranuleDate: granuleDates.length > 0 ? granuleDates[0] : null,
     collectionId: epoch.collectionId,
     snowIceAreaKm2: nullableNumber(epoch.snowIceAreaKm2),
     openWaterAreaKm2: nullableNumber(epoch.openWaterAreaKm2),

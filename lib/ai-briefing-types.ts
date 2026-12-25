@@ -1,3 +1,16 @@
+import type { DataProvenanceType, RiskTier } from "@/lib/scientific-models";
+import type {
+  GlacierAiSupportEntry,
+  SurveillanceRiskSnapshot,
+  SurveillanceScopeId,
+} from "@/lib/surveillance-risk";
+
+export type {
+  GlacierAiSupportEntry,
+  SurveillanceRiskSnapshot,
+  SurveillanceScopeId,
+};
+
 export type WorkflowStageId =
   | "nasa_data"
   | "mcp_retrieval"
@@ -16,14 +29,48 @@ export interface StageProgressEvent {
   timestamp: string;
 }
 
+export interface CurrentGlacierCondition {
+  glacierId: string;
+  glacierName: string;
+  scopeId: string;
+  scopeLabel: string;
+  regionName: string;
+  coords: string;
+  boundingBox: string;
+  riskTier: RiskTier;
+  highestBasinTier: RiskTier;
+  regionalTrunkTier: RiskTier;
+  provisionalStatus: string;
+  riskInputDataType: DataProvenanceType;
+  sourceModule: string;
+  sourceFunction: string;
+  drivingSiteId: string;
+  drivingSiteName: string;
+  tierCounts: Record<RiskTier, number>;
+  assessmentGeneratedAt: string;
+  latestProcessedObservationDate: string | null;
+  latestProcessedObservationSource: string;
+  latestCmrAcquisitionDate: string | null;
+  datasetCompiledAt: string;
+  dataFreshnessLabel: string;
+  dataFreshnessDetail: string;
+}
+
+export interface ReliabilityEvidenceSummary {
+  nasaSourcesUsed: string[];
+  observationDates: string[];
+  availableMeasurements: string[];
+  missingMeasurements: string[];
+  dataQualityLimitations: string[];
+  confidenceLevel: "High" | "Moderate" | "Low";
+  confidenceExplanation: string;
+}
+
 export interface BriefingSections {
-  executiveSummary: string;
-  satelliteObservations: string;
-  significantFindings: string;
-  dataQualityAndLimitations: string;
-  scientificInterpretation: string;
-  recommendations: string;
-  dataProvenance: string;
+  whyInThisCondition: string;
+  potentialConsequences: string;
+  recommendationsAndActions: string;
+  dataReliabilityAndEvidence: string;
 }
 
 export interface VerificationCheck {
@@ -41,6 +88,7 @@ export interface NasaCmrAvailability {
   endDate: string;
   totalHits: number | null;
   granuleCount: number | null;
+  latestAcquisitionDate: string | null;
   granuleIds: string[];
   error: string | null;
 }
@@ -68,6 +116,9 @@ export interface AiBriefingResult {
     crs: string;
     processor: string;
   };
+  currentCondition: CurrentGlacierCondition;
+  surveillanceRisk: SurveillanceRiskSnapshot;
+  reliabilityEvidence: ReliabilityEvidenceSummary;
   nasaCmrAvailability: NasaCmrAvailability;
   sections: BriefingSections;
   briefing: string;
@@ -90,6 +141,8 @@ export interface AiBriefingStatusResponse {
   model: string;
   workflowId: string;
   mcpTransport: string;
+  surveillanceRisk: SurveillanceRiskSnapshot;
+  glacierRegistry: GlacierAiSupportEntry[];
   registeredAgents: Array<{
     id: string;
     name: string;
@@ -105,6 +158,7 @@ export interface AiBriefingStatusResponse {
     available: boolean;
     sourceFile: string;
     generatedAt: string | null;
+    latestProcessedObservationDate: string | null;
     regionName: string | null;
     boundingBox: string | null;
     crs: string | null;
